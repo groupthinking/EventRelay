@@ -129,7 +129,7 @@ jobs:
         # bound produced base/head drift in the #2501 exact-lock canary.
         env:
           PipReportFileLevelTimeoutSeconds: "240"
-        uses: advanced-security/component-detection-dependency-submission-action@v0.2.0
+        uses: advanced-security/component-detection-dependency-submission-action@v0.2.1
         with:
           snapshot-sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           snapshot-ref: ${{ github.event_name == 'pull_request' && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
