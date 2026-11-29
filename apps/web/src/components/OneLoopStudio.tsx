@@ -1,9 +1,8 @@
 'use client';
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Copy, Download, FileJson, Play, Sparkles } from 'lucide-react';
+import { Download, Play } from 'lucide-react';
 import { parseTimestampToSeconds, extractYouTubeId } from '@/lib/timestamp';
 import { applyPackStackChecks, compileLinkedSop, type LinkedSop } from '@/lib/linked-sop';
 import {
@@ -27,14 +26,6 @@ import {
 import {
   startStudioDeploy,
 } from '@/lib/studio-workflow';
-import {
-  packBuildLiveFailureDetails,
-  packBuildLiveOutcomeMessage,
-  resolvePackBuildLiveVideoId,
-  studioPackBuildLiveSuccessReceiptForSelection,
-  verifyPackBuildLive,
-  type PackBuildLiveFailureDetails,
-} from '@/lib/pack-build-live-client';
 import {
   studioCanExport,
   studioCanRetryTranscript,
@@ -81,7 +72,6 @@ import StudioGateReceiptCard from '@/components/studio/StudioGateReceiptCard';
 import StudioPackTimeline from '@/components/studio/StudioPackTimeline';
 import { studioPackTimelineCanSeek } from '@/lib/studio-pack-timeline';
 import {
-  studioActivityForOutputSection,
   studioOutputSectionForActivity,
   type StudioActivityMode,
 } from '@/lib/studio-ia-modes';
@@ -89,8 +79,6 @@ import {
   registerStudioWebMcpTools,
   type StudioWebMcpPackSnapshot,
 } from '@/lib/webmcp-studio-tools';
-import LiveStudioWorkspace from '@/components/studio/live/LiveStudioWorkspace';
-import { identityPackJson } from '@/lib/emit-video-pack';
 import {
   SAMPLE_CAPTURED_AT,
   SAMPLE_LABEL,
@@ -132,10 +120,7 @@ function countLabel(count: number, singular: string, plural = `${singular}s`): s
   return `${count.toLocaleString()} ${count === 1 ? singular : plural}`;
 }
 
-export type StudioLayout = 'live' | 'classic';
-
-export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioLayout } = {}) {
-  const isLive = layout === 'live';
+export default function OneLoopStudio() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [url, setUrl] = useState('');
@@ -148,21 +133,12 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
   const [sampleRunning, setSampleRunning] = useState(false);
   const [deployBusy, setDeployBusy] = useState(false);
   const [gateReceipt, setGateReceipt] = useState<StudioGateReceiptView | null>(null);
-  const [buildBusy, setBuildBusy] = useState(false);
-  const [packLiveReceiptUrl, setPackLiveReceiptUrl] = useState<string | null>(null);
-  const [packLiveReceiptVideoId, setPackLiveReceiptVideoId] = useState<string | null>(null);
-  const [packLiveReceiptYoutubeId, setPackLiveReceiptYoutubeId] = useState<string | null>(null);
-  const [packLiveReceiptReasonCode, setPackLiveReceiptReasonCode] = useState<string | null>(null);
   const completedChecks: string[] = [];
   const [preferDirectEmbed, setPreferDirectEmbed] = useState(false);
-  const [previewFocusEpoch, setPreviewFocusEpoch] = useState(0);
   const [activityMode, setActivityMode] = useState<StudioActivityMode>('video');
   const [quoteSignal, setQuoteSignal] = useState<{ text: string; timestampSec?: number; nonce: number } | null>(null);
   const [outputSection, setOutputSection] = useState<OutputSection>('tasks');
   const [exportToast, setExportToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(
-    null,
-  );
-  const [buildLiveFailure, setBuildLiveFailure] = useState<PackBuildLiveFailureDetails | null>(
     null,
   );
   const autoStartedKey = useRef<string | null>(null);
@@ -177,13 +153,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
   const selectedVideoId = useDashboardStore((s) => s.selectedVideoId);
   const videos = useDashboardStore((s) => s.videos);
   const selected = videos.find((v) => v.id === selectedVideoId);
-  const scopedPackBuildLiveSuccess = studioPackBuildLiveSuccessReceiptForSelection({
-    selectedVideoId,
-    receiptVideoId: packLiveReceiptVideoId,
-    youtubeVideoId: packLiveReceiptYoutubeId,
-    liveUrl: packLiveReceiptUrl,
-    reasonCode: packLiveReceiptReasonCode,
-  });
   const packFormation = useMemo(
     () => studioPackFormation(selected?.videoPack),
     [selected?.videoPack],
@@ -218,11 +187,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
   const stackChecks = packFormation.checks;
 
   useEffect(() => {
-    setBuildLiveFailure(null);
-    setPackLiveReceiptUrl(null);
-    setPackLiveReceiptVideoId(null);
-    setPackLiveReceiptYoutubeId(null);
-    setPackLiveReceiptReasonCode(null);
     setGateReceipt(null);
     setExportToast(null);
     setPreferDirectEmbed(false);
@@ -259,11 +223,7 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
   // auto-selected on load so /studio always starts calm and clean.
   useEffect(() => {
     if (autoSelectedPackRef.current) return;
-    if (
-      selectedVideoId ||
-      studioQueryFromSearchParams(searchParams) ||
-      (isLive && searchParams.get('sample') === '1')
-    ) {
+    if (selectedVideoId || studioQueryFromSearchParams(searchParams) || searchParams.get('sample') === '1') {
       autoSelectedPackRef.current = true;
       return;
     }
@@ -276,7 +236,7 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
       autoSelectedPackRef.current = true;
       selectVideo(targetId);
     }
-  }, [selectedVideoId, videos, searchParams, selectVideo, isLive]);
+  }, [selectedVideoId, videos, searchParams, selectVideo]);
 
   const runAnalysis = useCallback(async (raw: string) => {
     const handoff = resolveStudioHandoff(raw);
@@ -294,11 +254,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
     const priorIds = new Set(useDashboardStore.getState().videos.map((v) => v.id));
     setBusy(true);
     setExportToast(null);
-    setBuildLiveFailure(null);
-    setPackLiveReceiptUrl(null);
-    setPackLiveReceiptVideoId(null);
-    setPackLiveReceiptYoutubeId(null);
-    setPackLiveReceiptReasonCode(null);
     selectVideo(null);
     setMessage('Fetching transcript…');
     const tick = window.setInterval(() => {
@@ -386,7 +341,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
     selectVideo(id);
     setUrl(SAMPLE_WATCH_URL);
     setExportToast(null);
-    setBuildLiveFailure(null);
     setSampleRunning(true);
     setMessage('Replaying the cached sample pack stage by stage…');
     try {
@@ -420,38 +374,12 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
   }, [addVideo, removeVideo, selectVideo, updateVideo]);
 
   useEffect(() => {
-    if (!isLive || sampleStartedRef.current || searchParams.get('sample') !== '1') return;
+    if (sampleStartedRef.current || searchParams.get('sample') !== '1') return;
     sampleStartedRef.current = true;
     // Next tick: the mount-time rehydrate effect must settle first, or it would
     // normalize the freshly persisted in-progress sample record to failed.
     window.setTimeout(() => void runSample(), 0);
-  }, [isLive, searchParams, runSample]);
-
-  const copyPackJson = async () => {
-    if (!selected?.videoPack) return;
-    try {
-      await navigator.clipboard.writeText(identityPackJson(selected.videoPack));
-      setExportToast({
-        tone: 'success',
-        text: `Copied Video Pack JSON · ${selected.videoPack.packId} · sha ${selected.videoPack.sourceHash.slice(0, 12)}`,
-      });
-    } catch (error) {
-      console.warn('[studio] clipboard write failed', error);
-      setExportToast({ tone: 'error', text: 'Clipboard is unavailable here. Use Download JSON instead.' });
-    }
-  };
-
-  const downloadPackJson = () => {
-    if (!selected?.videoPack) return;
-    const blob = new Blob([identityPackJson(selected.videoPack)], { type: 'application/json' });
-    const href = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = href;
-    anchor.download = `${selected.videoPack.videoId}.video-pack.json`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(href), 0);
-    setExportToast({ tone: 'success', text: `Downloaded ${anchor.download}` });
-  };
+  }, [searchParams, runSample]);
 
   useEffect(() => {
     applyStudioQueryAutoStart({
@@ -654,21 +582,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
     }
   };
 
-  const runBuildLiveRecovery = (action: PackBuildLiveFailureDetails['actions'][number]) => {
-    const watch = (selected?.url || url).trim();
-    if (action.id === 'open_hosted') {
-      window.open(action.href, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (action.id === 'rerun_analysis' && watch) {
-      void runAnalysis(watch);
-      return;
-    }
-    if (action.id === 'scroll_pack') {
-      document.querySelector('[data-testid="video-pack"]')?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
-
   const deploy = async () => {
     const next = (selected?.url || url).trim();
     if (!getYouTubeId(next)) {
@@ -716,75 +629,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
       );
     } finally {
       setDeployBusy(false);
-    }
-  };
-
-  const buildLive = async () => {
-    const watchUrl = (selected?.url || url).trim();
-    const packVideoId = resolvePackBuildLiveVideoId({
-      packVideoId: selected?.videoPack?.videoId,
-      watchUrl,
-    });
-    const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
-    if (!packVideoId) {
-      const failure = packBuildLiveFailureDetails({
-        storedPackMissing: true,
-        videoId: getYouTubeId(watchUrl) || undefined,
-        origin,
-      });
-      setBuildLiveFailure(failure);
-      setMessage(failure.message);
-      return;
-    }
-    if (!selected?.videoPack) {
-      const failure = packBuildLiveFailureDetails({
-        reasonCode: 'HOSTED_PACK_NOT_FOUND',
-        videoId: packVideoId,
-        origin,
-        storedPackMissing: true,
-      });
-      setBuildLiveFailure(failure);
-      setMessage(failure.message);
-      return;
-    }
-    setBuildBusy(true);
-    const attemptRecordId = selectedVideoId;
-    setBuildLiveFailure(null);
-    try {
-      const built = await verifyPackBuildLive({
-        videoId: packVideoId,
-        sourceHash: selected.videoPack.sourceHash,
-        origin,
-      });
-      if (useDashboardStore.getState().selectedVideoId !== attemptRecordId) return;
-      if (built.ok) {
-        setPackLiveReceiptUrl(built.liveUrl);
-        setPackLiveReceiptVideoId(attemptRecordId);
-        setPackLiveReceiptYoutubeId(packVideoId);
-        setPackLiveReceiptReasonCode(built.reasonCode);
-        setPreviewFocusEpoch((epoch) => epoch + 1);
-        setMessage(packBuildLiveOutcomeMessage(built));
-        return;
-      }
-      const failure = packBuildLiveFailureDetails({
-        reasonCode: built.reasonCode,
-        message: built.message,
-        videoId: packVideoId,
-        origin,
-      });
-      setBuildLiveFailure(failure);
-      setMessage(failure.message);
-    } catch (err) {
-      if (useDashboardStore.getState().selectedVideoId !== attemptRecordId) return;
-      const failure = packBuildLiveFailureDetails({
-        message: err instanceof Error ? err.message : 'Build live failed.',
-        videoId: packVideoId,
-        origin,
-      });
-      setBuildLiveFailure(failure);
-      setMessage(failure.message);
-    } finally {
-      setBuildBusy(false);
     }
   };
 
@@ -958,52 +802,10 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
         >
           {deployBusy ? 'Checking preflight…' : studioDeployButtonLabel(false)}
         </button>
-        {isLive ? (
-          <>
-            <button
-              type="button"
-              onClick={() => void copyPackJson()}
-              disabled={!selected?.videoPack}
-              data-testid="live-copy-pack"
-              aria-label="Copy Video Pack JSON"
-              title="Copy the hashed Video Pack JSON"
-              className="uvai-btn inline-flex shrink-0 items-center gap-1.5 !px-3 disabled:opacity-40"
-            >
-              <Copy className="h-4 w-4" aria-hidden />
-            </button>
-            <button
-              type="button"
-              onClick={downloadPackJson}
-              disabled={!selected?.videoPack}
-              data-testid="live-download-pack"
-              aria-label="Download Video Pack JSON"
-              title="Download the hashed Video Pack JSON"
-              className="uvai-btn inline-flex shrink-0 items-center gap-1.5 !px-3 disabled:opacity-40"
-            >
-              <FileJson className="h-4 w-4" aria-hidden />
-            </button>
-            {selected?.videoPack ? null : (
-              <button
-                type="button"
-                onClick={() => void runSample()}
-                disabled={busy}
-                data-testid="live-try-sample"
-                className="uvai-btn inline-flex shrink-0 items-center gap-1.5 !px-3 disabled:opacity-40"
-              >
-                <Sparkles className="h-4 w-4" aria-hidden />
-                Try a sample
-              </button>
-            )}
-          </>
-        ) : null}
       </div>
-      {isLive ? (
-        <h1 className="sr-only">Paste a YouTube URL to build a live Video Pack</h1>
-      ) : (
-        <p className="w-full min-w-0 font-mono text-[11px] leading-snug text-[var(--uvai-ink-faint)]" role="status" data-testid="studio-ide-status">
-          {statusText}
-        </p>
-      )}
+      <p className="w-full min-w-0 font-mono text-[11px] leading-snug text-[var(--uvai-ink-faint)]" role="status" data-testid="studio-ide-status">
+        {statusText}
+      </p>
       {showTranscriptRetry && !transcriptWorking && selected?.status === 'failed' ? (
         <div className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--uvai-danger-border)] bg-[var(--uvai-danger-bg)] px-3 py-2 text-xs text-[var(--uvai-danger-ink)]">
           <span className="min-w-0 flex-1 truncate">
@@ -1116,7 +918,7 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
           <button
             type="button"
             data-testid="studio-try-sample"
-            onClick={isLive ? () => void runSample() : () => setUrl(FIXTURE)}
+            onClick={() => setUrl(FIXTURE)}
             disabled={busy}
             className="uvai-chip !px-3 !py-1 !text-xs font-medium text-[var(--uvai-ink)] hover:border-[var(--uvai-accent)] disabled:opacity-40"
           >
@@ -1353,31 +1155,16 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
     if (section) setOutputSection(section);
   };
 
-  const handleOutputSectionChange = (section: OutputSection) => {
-    setOutputSection(section);
-    setActivityMode(studioActivityForOutputSection(section));
-  };
-
   const outputNode = (
     <StudioIdeOutput
       video={selected}
       eventsEmptyMessage={eventsEmptyMessage}
       stackChecks={stackCheckViews}
-      previewVideoId={
-        scopedPackBuildLiveSuccess?.youtubeVideoId ??
-        selected?.videoPack?.videoId ??
-        videoId ??
-        null
-      }
-      previewReady={Boolean(scopedPackBuildLiveSuccess)}
+      previewVideoId={selected?.videoPack?.videoId ?? videoId ?? null}
       transcriptEta={transcriptWorking ? studioTranscriptEtaLabel(elapsed) : null}
       showTranscriptRetry={showTranscriptRetry}
       onRetryTranscript={() => void runAnalysis(url || selected?.url || '')}
-      onBuildLive={() => void buildLive()}
-      buildBusy={buildBusy}
-      focusPreviewSignal={previewFocusEpoch}
       activeSection={outputSection}
-      onSectionChange={handleOutputSectionChange}
       onSeek={canSeekActiveVideo ? seekTo : undefined}
       onQuoteToChat={(text, timestampSec) => {
         setQuoteSignal((prev) => ({ text, timestampSec, nonce: (prev?.nonce ?? 0) + 1 }));
@@ -1404,36 +1191,17 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
   );
 
   return (
-    <div className={clsx('template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]', isLive && 'template-studio--document')}>
+    <div className="template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]">
       <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
 
-      {isLive ? (
-        <LiveStudioWorkspace
-          header={toolbarNode}
-          player={playerNode}
-          chat={chatNode}
-          deliverables={outputNode}
-          video={selected}
-          live={busy || sampleRunning}
-          statusText={statusText}
-          canSeek={canSeekActiveVideo}
-          onSeek={seekTo}
-          transcriptEta={transcriptWorking ? studioTranscriptEtaLabel(elapsed) : null}
-          onRetryTranscript={() => void runAnalysis(url || selected?.url || '')}
-          onSaveTaskEdits={(taskEdits) => {
-            if (selected) updateVideo(selected.id, { taskEdits });
-          }}
-        />
-      ) : (
-        <StudioIdeShell
-          activityMode={activityMode}
-          onActivityChange={handleActivityChange}
-          toolbar={toolbarNode}
-          videoPane={videoPaneNode}
-          chatPane={chatNode}
-          outputPane={outputNode}
-        />
-      )}
+      <StudioIdeShell
+        activityMode={activityMode}
+        onActivityChange={handleActivityChange}
+        toolbar={toolbarNode}
+        videoPane={videoPaneNode}
+        chatPane={chatNode}
+        outputPane={outputNode}
+      />
 
 
       <p id="studio-preflight-hint" className="sr-only">
@@ -1458,105 +1226,6 @@ export default function OneLoopStudio({ layout = 'classic' }: { layout?: StudioL
           )}
         >
           {exportToast.text}
-        </div>
-      ) : null}
-
-      {scopedPackBuildLiveSuccess ? (
-        <div
-          data-testid="studio-pack-build-live-result"
-          role="status"
-          className="border-t border-[#146ef5]/35 bg-[var(--uvai-accent-soft)]"
-        >
-          <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span
-                data-testid="studio-pack-build-live-state"
-                className="inline-flex rounded-full border border-[#146ef5]/45 bg-[var(--uvai-accent-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--uvai-accent-ink)]"
-              >
-                Ready
-              </span>
-              <span className="font-medium text-[var(--uvai-ink)]">
-                {scopedPackBuildLiveSuccess.jobTitle} · {scopedPackBuildLiveSuccess.subtitle}
-              </span>
-              <span className="text-[var(--uvai-ink-soft)]">
-                YouTube video id{' '}
-                <span
-                  data-testid="studio-pack-build-live-video-id"
-                  className="font-mono text-[var(--uvai-accent-ink)]"
-                >
-                  {scopedPackBuildLiveSuccess.youtubeVideoId}
-                </span>
-              </span>
-              <span
-                data-testid="studio-pack-build-live-reason-code"
-                className="font-mono text-[11px] text-[var(--uvai-ink-faint)]"
-              >
-                {scopedPackBuildLiveSuccess.reasonCode}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                data-testid="studio-pack-build-live-artifact-link"
-                href={scopedPackBuildLiveSuccess.artifactPath}
-                className="uvai-btn uvai-btn-primary inline-flex w-fit items-center justify-center !py-1 !text-xs"
-              >
-                Open {scopedPackBuildLiveSuccess.artifactPath}
-              </Link>
-              <Link
-                data-testid="studio-pack-build-live-pro-cta"
-                href="/pricing"
-                className="uvai-btn inline-flex w-fit items-center justify-center !py-1 !text-xs"
-              >
-                Unlock Workflow Pro
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {buildLiveFailure ? (
-        <div
-          data-testid="studio-build-live-failure"
-          role="alert"
-          className="border-t border-[var(--uvai-danger-border)] bg-[var(--uvai-danger-bg)]"
-        >
-          <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-6">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-medium text-[var(--uvai-danger-ink)]">{buildLiveFailure.title}</span>
-              <span className="text-[var(--uvai-ink-soft)]">{buildLiveFailure.message}</span>
-              {buildLiveFailure.reasonCode ? (
-                <span className="font-mono text-[11px] text-[var(--uvai-ink-faint)]">
-                  {buildLiveFailure.reasonCode}
-                </span>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {buildLiveFailure.actions.map((action) =>
-                action.id === 'open_hosted' ? (
-                  <a
-                    key={action.id}
-                    href={action.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="studio-build-live-recovery-open-hosted"
-                    className="uvai-btn !py-1 !text-xs"
-                  >
-                    {action.label}
-                  </a>
-                ) : (
-                  <button
-                    key={action.id}
-                    type="button"
-                    data-testid={`studio-build-live-recovery-${action.id}`}
-                    onClick={() => runBuildLiveRecovery(action)}
-                    className="uvai-btn !py-1 !text-xs"
-                  >
-                    {action.label}
-                  </button>
-                ),
-              )}
-            </div>
-          </div>
         </div>
       ) : null}
 

@@ -37,12 +37,14 @@ describe('UVAI is one product surface', () => {
     expect(nav).not.toContain("href: '/features'");
     expect(nav).toContain("href: '/pricing'");
     expect(studio).not.toContain('href="/dashboard"');
-    // IDE: 4 plain-English deliverable tabs in the output pane.
+    // Site shell collapse: activity rail drives sections — no dual deliverable tabs.
     const output = readSource('components/studio/StudioIdeOutput.tsx');
-    expect(output).toContain("{ id: 'preview', label: 'Preview' }");
-    expect(output).toContain("{ id: 'tasks', label: 'Tasks & Tools' }");
-    expect(output).toContain("{ id: 'code', label: 'Code & Spec' }");
-    expect(output).toContain("{ id: 'transcript', label: 'Transcript' }");
+    expect(output).toContain('SECTION_LABELS');
+    expect(output).toContain("preview: 'Preview'");
+    expect(output).toContain("tasks: 'Tasks & Tools'");
+    expect(output).toContain("code: 'Code & Spec'");
+    expect(output).toContain("transcript: 'Transcript'");
+    expect(output).not.toContain('studio-ide-output-tablist');
     expect(output).not.toContain("{ id: 'lingo',");
     expect(output).not.toContain("{ id: 'signals',");
   });
@@ -64,7 +66,7 @@ describe('UVAI is one product surface', () => {
     const pricing = readSource('app/pricing/page.tsx');
     const nav = readSource('components/Nav.tsx');
     expect(config).toContain("source: '/features'");
-    expect(config).toMatch(/source: '\/features'[\s\S]{0,200}destination: '\/(\?shell=classic)?'/);
+    expect(config).toMatch(/source: '\/features'[\s\S]{0,200}destination: '\/'/);
     expect(pricing).toContain("from '@/components/Nav'");
     expect(pricing).not.toContain('href="/dashboard"');
     // Orphaned landing/ components deleted per product direction (2026-10-07).

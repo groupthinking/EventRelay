@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Cut 4 exit checks: activity modes wire to chat / four deliverable tabs;
- * no persona grid; fixture id auJzb1D-fag only in copy.
+ * Site shell collapse + Cut 4: activity rail alone drives output sections;
+ * no deliverable tab dual-nav; no persona grid; fixture auJzb1D-fag only.
  */
 import React, { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 import StudioIdeOutput, { type OutputSection } from '@/components/studio/StudioIdeOutput';
 import {
-  studioActivityForOutputSection,
   studioOutputSectionForActivity,
   type StudioActivityMode,
 } from '@/lib/studio-ia-modes';
@@ -20,7 +19,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function Cut4Harness() {
+function RailOnlyHarness() {
   const [activityMode, setActivityMode] = useState<StudioActivityMode>('video');
   const [outputSection, setOutputSection] = useState<OutputSection>('tasks');
 
@@ -36,23 +35,18 @@ function Cut4Harness() {
       videoPane={<div data-testid="fixture-player">auJzb1D-fag</div>}
       chatPane={<p data-testid="agents-chat">Agents stream</p>}
       outputPane={
-        <StudioIdeOutput
-          video={undefined}
-          activeSection={outputSection}
-          onSectionChange={(section) => {
-            setOutputSection(section);
-            setActivityMode(studioActivityForOutputSection(section));
-          }}
-        />
+        <StudioIdeOutput video={undefined} activeSection={outputSection} />
       }
     />
   );
 }
 
-describe('Cut 4 IA rename wiring', () => {
-  it('wires Tools / Files / Canvas / Code to the four deliverable tabs', () => {
+describe('Studio IA — activity rail only (shell collapse)', () => {
+  it('wires Tools / Files / Canvas / Code to output sections without a tablist', () => {
     vi.stubGlobal('React', React);
-    render(<Cut4Harness />);
+    render(<RailOnlyHarness />);
+
+    expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
 
     const cases: Array<{ mode: StudioActivityMode; section: OutputSection }> = [
       { mode: 'tools', section: 'tasks' },
@@ -66,16 +60,14 @@ describe('Cut 4 IA rename wiring', () => {
       expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe(mode);
       expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
       expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
-      expect(screen.getByTestId(`studio-ide-output-tab-${section}`).getAttribute('aria-selected')).toBe(
-        'true',
-      );
+      expect(screen.getByTestId('studio-ide-output-section-label').textContent).toMatch(/./);
       expect(screen.getByTestId(`studio-ide-output-${section}`)).toBeTruthy();
     }
   });
 
   it('keeps Agents on chat and never renders a persona / hire grid', () => {
     vi.stubGlobal('React', React);
-    render(<Cut4Harness />);
+    render(<RailOnlyHarness />);
 
     fireEvent.click(screen.getByTestId('studio-activity-tools'));
     fireEvent.click(screen.getByTestId('studio-activity-agents'));
@@ -89,30 +81,9 @@ describe('Cut 4 IA rename wiring', () => {
     expect(screen.queryByText(/persona/i)).toBeNull();
   });
 
-  it('syncs deliverable tab clicks back onto the matching activity mode', () => {
-    vi.stubGlobal('React', React);
-    render(<Cut4Harness />);
-
-    fireEvent.click(screen.getByTestId('studio-activity-tools'));
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-preview'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('canvas');
-    expect(screen.getByTestId('studio-ide-output-tab-preview').getAttribute('aria-selected')).toBe(
-      'true',
-    );
-
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-transcript'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('files');
-
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-code'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('code');
-
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-tasks'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
-  });
-
   it('keeps the stage fixture player mounted while switching IA modes', () => {
     vi.stubGlobal('React', React);
-    render(<Cut4Harness />);
+    render(<RailOnlyHarness />);
 
     for (const mode of ['agents', 'tools', 'files', 'canvas', 'code', 'video'] as const) {
       fireEvent.click(screen.getByTestId(`studio-activity-${mode}`));

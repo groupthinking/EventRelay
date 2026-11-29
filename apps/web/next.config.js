@@ -165,8 +165,8 @@ const nextConfig = {
       },
       {
         source: '/features',
-        // The live-studio flag replaces `/` with the on-ramp; the brochure stays on the classic shell.
-        destination: '/?shell=classic',
+        // Site shell collapse: single Home sell skin — no ?shell= classic escape.
+        destination: '/',
         permanent: true,
       },
       {

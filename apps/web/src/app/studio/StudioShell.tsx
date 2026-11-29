@@ -1,11 +1,11 @@
 'use client';
 
-import OneLoopStudio, { type StudioLayout } from '@/components/OneLoopStudio';
+import OneLoopStudio from '@/components/OneLoopStudio';
 
-export default function StudioShell({ layout }: { layout: StudioLayout }) {
+export default function StudioShell() {
   return (
     <div className="min-h-screen bg-[var(--uvai-bg)] text-[var(--uvai-ink)]">
-      <OneLoopStudio layout={layout} />
+      <OneLoopStudio />
     </div>
   );
 }

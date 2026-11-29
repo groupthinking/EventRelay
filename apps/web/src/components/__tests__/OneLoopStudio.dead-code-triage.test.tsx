@@ -74,11 +74,12 @@ describe('Cut 6 dead-code triage', () => {
     expect(screen.queryByRole('button', { name: /^act$/i })).toBeNull();
   });
 
-  it('keeps architecture and artifacts on Cut 4 Code & Spec IA', () => {
+  it('keeps architecture and artifacts on Code & Spec via activity rail', () => {
     render(<OneLoopStudio />);
-    // Code & Spec tab hosts the successors — not a parallel PackWorkbench shell.
-    expect(screen.getByTestId('studio-ide-output-tab-code')).toBeTruthy();
-    expect(screen.getByTestId('studio-ide-output-tab-tasks')).toBeTruthy();
+    // Activity rail hosts Code / Tools — not a parallel deliverable tablist.
+    expect(screen.getByTestId('studio-activity-code')).toBeTruthy();
+    expect(screen.getByTestId('studio-activity-tools')).toBeTruthy();
+    expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
   });
 
   it('points empty-events copy at Code & Spec / Tasks & Tools — not a dead workbench below', () => {

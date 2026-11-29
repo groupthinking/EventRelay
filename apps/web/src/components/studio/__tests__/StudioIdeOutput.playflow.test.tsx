@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe('StudioIdeOutput playflow', () => {
-  it('renders 4 single-row plain-English tabs and defaults to Tasks & Tools', () => {
+  it('defaults to Tasks & Tools via activity-rail section — no deliverable tablist', () => {
     const pack = reviewPackFixture();
     pack.chapters = [
       { start: 0, end: 30, topic: 'Camera setup', key_points: ['Mount overhead camera'] },
@@ -54,42 +54,23 @@ describe('StudioIdeOutput playflow', () => {
       />,
     );
 
-    const tablist = screen.getByTestId('studio-ide-output-tablist');
-    expect(tablist.className).toContain('flex-nowrap');
-    expect(tablist.className).toContain('overflow-x-auto');
-
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      'Preview',
-      'Tasks & Tools',
-      'Code & Spec',
-      'Transcript',
-    ]);
+    expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
+    expect(screen.queryByRole('tablist', { name: /output sections/i })).toBeNull();
+    expect(screen.getByTestId('studio-ide-output-section-label').textContent).toMatch(/Tasks/i);
     expect(screen.getByTestId('studio-download-md')).toBeTruthy();
-    expect(screen.queryByRole('tab', { name: 'Lingo' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Signals' })).toBeNull();
-    expect(screen.queryByRole('tab', { name: 'Intent' })).toBeNull();
 
-    // Default active tab surfaces Tasks & Tools immediately without requiring extra clicks.
-    expect(screen.getByTestId('studio-ide-output-tab-tasks').getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('studio-pack-chapters').textContent).toContain('Camera setup');
     expect(screen.getByTestId('studio-ide-output-tools').textContent).toContain('Next.js');
     expect(screen.getByTestId('studio-proposed-tool-card').textContent).toMatch(/Proposed/);
     expect(screen.getByTestId('studio-proposed-tool-card').textContent).toMatch(/not run/i);
     expect(screen.getByTestId('studio-ide-output-topics').textContent).toContain('Robotics');
-
-    // Keyboard tab navigation across the 4 tabs.
-    const tasksTab = screen.getByTestId('studio-ide-output-tab-tasks');
-    fireEvent.keyDown(tasksTab, { key: 'ArrowRight' });
-    expect(screen.getByTestId('studio-ide-output-tab-code').getAttribute('aria-selected')).toBe('true');
-    fireEvent.keyDown(screen.getByTestId('studio-ide-output-tab-code'), { key: 'Home' });
-    expect(screen.getByTestId('studio-ide-output-tab-preview').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('renders the Webflow Desktop | Mobile preview frame directly when a pack exists without duplicate Build live clutter', () => {
+  it('renders the hosted /d/ Desktop | Mobile preview without Build-live claim CTAs', () => {
     const pack = reviewPackFixture();
     render(
       <StudioIdeOutput
+        activeSection="preview"
         video={{
           ...baseVideo,
           videoPack: {
@@ -101,18 +82,19 @@ describe('StudioIdeOutput playflow', () => {
             pack,
           },
         }}
-        onBuildLive={vi.fn()}
       />,
     );
-
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-preview'));
 
     const iframe = screen.getByTestId('studio-ide-preview-iframe') as HTMLIFrameElement;
     expect(iframe.getAttribute('src')).toBe('/d/auJzb1D-fag');
     const openLink = screen.getByTestId('studio-ide-preview-open-tab') as HTMLAnchorElement;
-    expect(openLink.textContent).toMatch(/Open full preview/);
+    expect(openLink.textContent).toMatch(/Open hosted pack/);
     expect(openLink.getAttribute('href')).toBe('/d/auJzb1D-fag');
     expect(screen.queryByTestId('studio-ide-preview-build-cta')).toBeNull();
+    expect(screen.queryByTestId('studio-ide-preview-verify')).toBeNull();
+    expect(screen.queryByText(/Verify live/i)).toBeNull();
+    expect(screen.queryByText(/Generate preview/i)).toBeNull();
+    expect(screen.queryByText(/Build live/i)).toBeNull();
 
     const frame = screen.getByTestId('studio-ide-preview-frame');
     expect(frame.dataset.viewport).toBe('desktop');
@@ -129,37 +111,24 @@ describe('StudioIdeOutput playflow', () => {
     expect(frame.style.width).toBe('');
   });
 
-  it('shows a single empty-state Generate preview trigger when no pack is present and focuses Preview when ready', () => {
-    const onBuildLive = vi.fn();
-    const view = render(
+  it('shows honest empty preview copy when no pack is present — no Generate preview CTA', () => {
+    render(
       <StudioIdeOutput
         video={baseVideo}
         previewVideoId="auJzb1D-fag"
-        previewReady={false}
-        onBuildLive={onBuildLive}
         activeSection="preview"
       />,
     );
 
-    const cta = screen.getByTestId('studio-ide-preview-build-cta');
-    fireEvent.click(cta);
-    expect(onBuildLive).toHaveBeenCalledTimes(1);
-
-    view.rerender(
-      <StudioIdeOutput
-        video={baseVideo}
-        previewVideoId="auJzb1D-fag"
-        previewReady
-        onBuildLive={onBuildLive}
-      />,
-    );
-    expect(screen.getByTestId('studio-ide-output-tab-preview').getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByTestId('studio-ide-preview-iframe').getAttribute('src')).toBe('/d/auJzb1D-fag');
+    expect(screen.queryByTestId('studio-ide-preview-build-cta')).toBeNull();
+    expect(screen.getByTestId('studio-ide-output-preview').textContent).toMatch(/hosted pack/i);
+    expect(screen.queryByText(/Build live/i)).toBeNull();
   });
 
   it('renders pack-named stack checks as skip/unknown rows inside Code & Spec without claiming a hold', () => {
     render(
       <StudioIdeOutput
+        activeSection="code"
         video={baseVideo}
         stackChecks={[
           {
@@ -172,7 +141,6 @@ describe('StudioIdeOutput playflow', () => {
         ]}
       />,
     );
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-code'));
     const row = screen.getByTestId('studio-stack-check-chk_tool_seadance');
     expect(row.textContent).toMatch(/SeaDance 2\.5/);
     expect(row.textContent).toMatch(/can be skipped/i);
@@ -322,6 +290,7 @@ describe('StudioIdeOutput playflow', () => {
     ];
     render(
       <StudioIdeOutput
+        activeSection="code"
         video={{
           ...baseVideo,
           videoPack: {
@@ -336,7 +305,6 @@ describe('StudioIdeOutput playflow', () => {
         specReview={<div data-testid="custom-spec-review">Spec review panel</div>}
       />,
     );
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-code'));
     const snippets = screen.getByTestId('studio-pack-code-snippets');
     expect(snippets.textContent).toContain('robotics/cornhole_pipeline.py');
     expect(snippets.textContent).toContain('def throw_bag');
@@ -371,7 +339,7 @@ describe('StudioIdeOutput playflow', () => {
       ],
     });
 
-    render(
+    const view = render(
       <StudioIdeOutput
         onSeek={onSeek}
         video={{
@@ -405,7 +373,31 @@ describe('StudioIdeOutput playflow', () => {
     fireEvent.click(screen.getByTestId('studio-event-seek-evt-1'));
     expect(onSeek).toHaveBeenCalledWith(25);
 
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-transcript'));
+    view.rerender(
+      <StudioIdeOutput
+        activeSection="transcript"
+        onSeek={onSeek}
+        video={{
+          ...baseVideo,
+          events: [
+            {
+              id: 'ignored-insight',
+              type: 'insight',
+              title: 'Five-Step AI Video Retainer Pipeline',
+              timestamp: '0:01',
+            },
+          ],
+          videoPack: {
+            packId: pack.id,
+            videoId: pack.video_id,
+            sourceUrl: pack.source_url,
+            sourceHash: pack.provenance.source_hash,
+            version: pack.version,
+            pack,
+          },
+        }}
+      />,
+    );
     fireEvent.click(screen.getByTestId('studio-transcript-seek-0'));
     expect(onSeek).toHaveBeenCalledWith(12);
 
@@ -414,42 +406,18 @@ describe('StudioIdeOutput playflow', () => {
     expect(onSeek).toHaveBeenCalledWith(42);
   });
 
-  it('keeps Tools/Files/Code after Build live when focusPreviewSignal stays truthy (Cut 4)', () => {
-    // After verification, previewFocusEpoch stays nonzero. Controlled section
-    // changes must not re-apply the stale focus signal and force Canvas/Preview.
-    type Section = 'preview' | 'tasks' | 'code' | 'transcript';
-    let section: Section = 'tasks';
-    const onSectionChange = vi.fn((next: Section) => {
-      section = next;
-    });
+  it('switches section content from the controlled activeSection without a tablist', () => {
+    const view = render(<StudioIdeOutput video={baseVideo} activeSection="tasks" />);
+    expect(screen.getByTestId('studio-ide-output-tasks')).toBeTruthy();
+    expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
 
-    const propsFor = (active: Section, signal: number) => ({
-      video: baseVideo,
-      previewVideoId: 'auJzb1D-fag',
-      previewReady: true as const,
-      focusPreviewSignal: signal,
-      activeSection: active,
-      onSectionChange,
-    });
+    view.rerender(<StudioIdeOutput video={baseVideo} activeSection="code" />);
+    expect(screen.getByTestId('studio-ide-output-code')).toBeTruthy();
 
-    const view = render(<StudioIdeOutput {...propsFor(section, 1)} />);
-    expect(onSectionChange).toHaveBeenCalledWith('preview');
-    section = 'preview';
-    view.rerender(<StudioIdeOutput {...propsFor(section, 1)} />);
-    onSectionChange.mockClear();
+    view.rerender(<StudioIdeOutput video={baseVideo} activeSection="transcript" />);
+    expect(screen.getByTestId('studio-ide-output-transcript')).toBeTruthy();
 
-    for (const next of ['tasks', 'code', 'transcript'] as const) {
-      section = next;
-      view.rerender(<StudioIdeOutput {...propsFor(section, 1)} />);
-      expect(onSectionChange).not.toHaveBeenCalledWith('preview');
-      expect(screen.getByTestId(`studio-ide-output-tab-${next}`).getAttribute('aria-selected')).toBe(
-        'true',
-      );
-    }
-
-    // A new focus signal still focuses Preview once.
-    section = 'tasks';
-    view.rerender(<StudioIdeOutput {...propsFor(section, 2)} />);
-    expect(onSectionChange).toHaveBeenCalledWith('preview');
+    view.rerender(<StudioIdeOutput video={baseVideo} activeSection="preview" />);
+    expect(screen.getByTestId('studio-ide-output-preview')).toBeTruthy();
   });
 });

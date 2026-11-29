@@ -1,6 +1,6 @@
 import { vercelAdapter } from '@flags-sdk/vercel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { customBadge, liveStudio } from '@/flags';
+import { customBadge, liveStudio, projectWorkspace } from '@/flags';
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -52,9 +52,12 @@ describe.each([
   });
 });
 
-describe(liveStudio.key, () => {
-  function evaluateFlag(featureFlag = liveStudio) {
-    return featureFlag.run({
+describe.each([
+  { key: liveStudio.key, featureFlag: liveStudio },
+  { key: projectWorkspace.key, featureFlag: projectWorkspace },
+])('$key (retired / hard-gated off)', ({ featureFlag }) => {
+  function evaluateFlag(flag = featureFlag) {
+    return flag.run({
       identify: undefined,
       request: new Request('https://uvai.example/'),
     });
@@ -65,20 +68,22 @@ describe(liveStudio.key, () => {
     vi.resetModules();
   });
 
-  it('defaults to enabled outside production so previews show the live Studio', async () => {
+  it('defaults to disabled outside production after Site shell collapse', async () => {
     vi.spyOn(vercelAdapter(), 'decide').mockResolvedValue(undefined);
 
-    await expect(evaluateFlag()).resolves.toBe(true);
+    await expect(evaluateFlag()).resolves.toBe(false);
   });
 
-  it('defaults to disabled in production until the flag is turned on', async () => {
+  it('defaults to disabled in production', async () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     vi.resetModules();
     const flags = await import('@/flags');
     const adapter = (await import('@flags-sdk/vercel')).vercelAdapter();
     vi.spyOn(adapter, 'decide').mockRejectedValue(new Error('Flag provider unavailable'));
+    const retired =
+      featureFlag.key === liveStudio.key ? flags.liveStudio : flags.projectWorkspace;
 
-    await expect(evaluateFlag(flags.liveStudio)).resolves.toBe(false);
+    await expect(evaluateFlag(retired)).resolves.toBe(false);
   });
 
   it.each([true, false])('preserves the provider value %s', async (value) => {

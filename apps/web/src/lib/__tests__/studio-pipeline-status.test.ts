@@ -448,8 +448,9 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('transcriptEta={transcriptWorking ? studioTranscriptEtaLabel(elapsed) : null}');
     expect(studio).toContain('showTranscriptRetry={showTranscriptRetry}');
     expect(studio).toContain('onRetryTranscript={() => void runAnalysis(url || selected?.url || \'\')}');
-    expect(output).toContain("data-testid={`studio-ide-output-tab-${s.id}`}");
-    expect(output).toContain("{ id: 'transcript', label: 'Transcript' }");
+    expect(output).toContain('studio-ide-output-section-label');
+    expect(output).toContain("transcript: 'Transcript'");
+    expect(output).not.toContain('studio-ide-output-tablist');
   });
 
   it('enables Ship this from pack exportability and ignores named-tool hold copy', () => {
@@ -720,7 +721,9 @@ describe('studio-pipeline-status', () => {
     // IDE: empty state lives in the video pane; the shell replaces the workbench.
     expect(shell).toContain('data-testid="studio-ide-video-pane"');
     expect(studio).not.toContain('studioWorkbenchEmptyView');
-    expect(studio).toContain('data-testid="studio-build-live-failure"');
+    // Site shell collapse: Build-live failure strip retired; G.A.T.E. is the deploy story.
+    expect(studio).not.toContain('data-testid="studio-build-live-failure"');
+    expect(studio).toContain('studio-deploy-button');
     expect(studio).not.toContain('/d/{videoId}');
     expect(studio).not.toContain("{'{videoId}'}");
     expect(studio).not.toContain('studioTranscriptBody');
@@ -742,8 +745,8 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('studioEventsEmptyMessage');
     expect(studio).toContain('studioQueryFromSearchParams');
     expect(studio).toContain('studioCanExport');
-    // IDE: events live in the Tasks & Tools tab.
-    expect(output).toContain("{ id: 'tasks', label: 'Tasks & Tools' }");
+    // IDE: events live in the Tasks & Tools section (rail-driven).
+    expect(output).toContain("tasks: 'Tasks & Tools'");
     expect(studio).not.toMatch(/mapKeyframes|fakeEvents|invent.*events/i);
   });
 
@@ -757,7 +760,7 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('showTranscriptRetry');
 
     // API events[] vs UI: consolidated into Tasks & Tools, never INSIGHTs.
-    expect(output).toContain("{ id: 'tasks', label: 'Tasks & Tools' }");
+    expect(output).toContain("tasks: 'Tasks & Tools'");
     expect(output).not.toMatch(/label:\s*['"]INSIGHT/i);
     expect(output).not.toMatch(/label:\s*['"]Insights['"]/);
     expect(output).toContain('eventsEmptyMessage');
