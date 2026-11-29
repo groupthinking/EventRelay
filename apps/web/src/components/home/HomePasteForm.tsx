@@ -1,8 +1,7 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import Link from 'next/link';
-import { ArrowRight, Link2, Sparkles } from 'lucide-react';
+import { ArrowRight, Link2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { submitHomePaste } from '@/lib/studio-handoff';
 
@@ -12,8 +11,7 @@ const MODES = ['Video Pack', 'Templates & Tools', 'MCP & Prompts'] as const;
  * Sell-page paste field. Does not load the workbench bundle.
  * Validates a YouTube URL, kicks pack emit, then router.push('/studio?video=').
  */
-export default function HomePasteForm({ variant = 'classic' }: { variant?: 'classic' | 'onramp' }) {
-  const onramp = variant === 'onramp';
+export default function HomePasteForm() {
   const router = useRouter();
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
@@ -36,10 +34,9 @@ export default function HomePasteForm({ variant = 'classic' }: { variant?: 'clas
       onSubmit={onSubmit}
       toolname="extract_youtube_video_pack"
       tooldescription="Open UVAI Studio and extract a structured Video Pack, transcript, chapters, and agent workflow from a YouTube URL"
-      className={onramp ? 'live-onramp-form' : 'home-composer-surface mx-auto w-full max-w-2xl'}
-      data-mode={onramp ? undefined : mode}
+      className="home-composer-surface mx-auto w-full max-w-2xl"
+      data-mode={mode}
     >
-      {onramp ? null : (
       <div className="home-composer-modes" role="group" aria-label="Focus">
         {MODES.map((item) => (
           <button
@@ -53,11 +50,10 @@ export default function HomePasteForm({ variant = 'classic' }: { variant?: 'clas
           </button>
         ))}
       </div>
-      )}
-      <label htmlFor="home-youtube-url" className={onramp ? 'sr-only' : 'uvai-label mb-2 block text-left'}>
+      <label htmlFor="home-youtube-url" className="uvai-label mb-2 block text-left">
         YouTube URL
       </label>
-      <div className={onramp ? 'live-onramp-input' : 'template-source-input'}>
+      <div className="template-source-input">
         <Link2 size={18} aria-hidden="true" className="template-source-icon" />
         <input
           id="home-youtube-url"
@@ -69,12 +65,12 @@ export default function HomePasteForm({ variant = 'classic' }: { variant?: 'clas
           inputMode="url"
           aria-invalid={Boolean(error)}
           aria-describedby={helpId}
-          className={onramp ? 'live-onramp-field' : 'uvai-input min-w-0 flex-1 font-mono text-sm'}
+          className="uvai-input min-w-0 flex-1 font-mono text-sm"
         />
         <button
           type="submit"
           aria-label="Build from video in Studio"
-          className={onramp ? 'uvai-btn uvai-btn-primary live-onramp-submit' : 'template-send home-build-button'}
+          className="template-send home-build-button"
         >
           <span>Build from video</span>
           <ArrowRight size={18} aria-hidden="true" />
@@ -89,13 +85,6 @@ export default function HomePasteForm({ variant = 'classic' }: { variant?: 'clas
           Opens Studio to extract a Video Pack and inspect source-linked tasks. Transcript quality varies by source.
         </p>
       )}
-      {onramp ? (
-        <Link href="/studio?sample=1" className="live-onramp-sample" data-testid="home-try-sample">
-          <Sparkles size={16} aria-hidden="true" />
-          Try a sample
-          <span className="live-onramp-sample-note">cached real pack · no sign-in</span>
-        </Link>
-      ) : null}
     </form>
   );
 }

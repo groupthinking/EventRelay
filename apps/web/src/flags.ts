@@ -8,20 +8,26 @@ export const customBadge = flag<boolean>({
   description: 'Show a Vercel Flags-powered badge on the UVAI homepage',
 });
 
-// Production keeps the classic home + Studio IDE until the flag is flipped in
-// the Vercel dashboard; local dev and previews default to the live Studio.
+/**
+ * Retired by Site shell collapse — StudioIdeShell is the only Studio shell.
+ * Kept as a hard-off flag so a stale Vercel Flags toggle cannot revive the Live fork.
+ */
 export const liveStudio = flag<boolean>({
   key: 'live-studio',
-  defaultValue: process.env.VERCEL_ENV !== 'production',
+  defaultValue: false,
   adapter: vercelAdapter(),
-  description: 'Serve the short home on-ramp and the live Studio workspace (chapters, transcript, editable tasks, dispatch)',
+  description:
+    'RETIRED: Live Studio / LiveOnRamp product fork removed. Always treat as off.',
 });
 
-// Plan 005: unified AppShell sidebar + Home URL/intent dock and showcase gallery.
-// Production keeps the existing Home until this flag is flipped in the Vercel dashboard.
+/**
+ * Hard-gated off for Site shell collapse Home. /projects AppShell remains a
+ * follow-on cut; this flag must not revive ProjectWorkspaceHome on `/`.
+ */
 export const projectWorkspace = flag<boolean>({
   key: 'project-workspace',
-  defaultValue: process.env.VERCEL_ENV !== 'production',
+  defaultValue: false,
   adapter: vercelAdapter(),
-  description: 'Serve the unified AppShell sidebar and Home URL/intent dock + showcase gallery (Plan 005)',
+  description:
+    'Hard-gated off: ProjectWorkspaceHome removed from `/`. /projects follow-on is separate.',
 });

@@ -1,0 +1,123 @@
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+
+const webRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const webSrc = join(webRoot, 'src');
+
+function readSource(relativePath: string) {
+  return readFileSync(join(webSrc, relativePath), 'utf8');
+}
+
+function readWebFile(relativePath: string) {
+  return readFileSync(join(webRoot, relativePath), 'utf8');
+}
+
+describe('Site shell collapse (Paper §5)', () => {
+  it('Home never gates LiveOnRamp, ProjectWorkspaceHome, or ?shell= product switch', () => {
+    const home = readSource('app/page.tsx');
+    expect(home).toContain('HomeTemplateShell');
+    expect(home).toContain('HomePasteForm');
+    expect(home).toContain('id="get-pro"');
+    expect(home).not.toMatch(/from ['"]@\/components\/home\/LiveOnRamp['"]/);
+    expect(home).not.toMatch(/from ['"]@\/components\/home\/ProjectWorkspaceHome['"]/);
+    expect(home).not.toContain('liveStudio');
+    expect(home).not.toContain('projectWorkspace');
+    expect(home).not.toContain('params.shell');
+    expect(home).not.toContain('shell=');
+  });
+
+  it('Studio always mounts StudioIdeShell without live/classic layout fork', () => {
+    const studio = readSource('app/studio/page.tsx');
+    const shell = readSource('app/studio/StudioShell.tsx');
+    const workbench = readSource('components/OneLoopStudio.tsx');
+    expect(studio).toContain('StudioShell');
+    expect(studio).not.toContain('liveStudio');
+    expect(studio).not.toContain('layout');
+    expect(studio).not.toContain('shell');
+    expect(shell).toContain('OneLoopStudio');
+    expect(shell).not.toContain('layout');
+    expect(workbench).toContain('StudioIdeShell');
+    expect(workbench).not.toContain('LiveStudioWorkspace');
+    expect(workbench).not.toContain("layout === 'live'");
+    expect(workbench).not.toContain('StudioLayout');
+  });
+
+  it('hard-gates liveStudio and projectWorkspace defaults to false', () => {
+    const flags = readSource('flags.ts');
+    expect(flags).toMatch(/liveStudio[\s\S]*?defaultValue:\s*false/);
+    expect(flags).toMatch(/projectWorkspace[\s\S]*?defaultValue:\s*false/);
+    expect(flags).not.toContain("process.env.VERCEL_ENV !== 'production'");
+  });
+
+  it('retargets /features to / without ?shell=classic', () => {
+    const config = readWebFile('next.config.js');
+    expect(config).toContain("source: '/features'");
+    expect(config).toMatch(/source: '\/features'[\s\S]{0,160}destination: '\/'/);
+    expect(config).not.toContain('/?shell=classic');
+  });
+
+  it('keeps legacy 308s into /studio and preserves /projects untouched', () => {
+    const config = readWebFile('next.config.js');
+    expect(config).toContain("source: '/dashboard'");
+    expect(config).toContain("destination: '/studio'");
+    expect(config).toContain("source: '/app'");
+    expect(config).toContain("source: '/prototype'");
+    expect(existsSync(join(webSrc, 'app/projects'))).toBe(true);
+  });
+
+  it('Studio activity rail is sole in-Studio nav — no deliverable tablist dual-nav', () => {
+    const output = readSource('components/studio/StudioIdeOutput.tsx');
+    const shell = readSource('components/studio/StudioIdeShell.tsx');
+    expect(shell).toContain('studio-activity-rail');
+    expect(output).not.toContain('studio-ide-output-tablist');
+    expect(output).not.toContain("label: 'Preview'");
+    expect(output).not.toContain("label: 'Tasks & Tools'");
+    expect(output).toContain('studio-ide-output-section-label');
+    expect(output).toContain('SECTION_LABELS');
+  });
+
+  it('retires Build-live / Verify live / Generate preview claim path', () => {
+    const output = readSource('components/studio/StudioIdeOutput.tsx');
+    const workbench = readSource('components/OneLoopStudio.tsx');
+    expect(output).not.toContain('onBuildLive');
+    expect(output).not.toContain('Verify live');
+    expect(output).not.toContain('Generate preview');
+    expect(output).not.toContain('studio-ide-preview-verify');
+    expect(output).not.toContain('studio-ide-preview-build-cta');
+    expect(workbench).not.toContain('verifyPackBuildLive');
+    expect(workbench).not.toContain('studio-pack-build-live-result');
+    expect(workbench).not.toContain('studio-build-live-failure');
+    expect(workbench).toContain('studio-deploy-button');
+    expect(workbench).toContain('StudioGateReceiptCard');
+  });
+
+  it('Preview deep-links hosted /d/{videoId} read-only without Build-live sell', () => {
+    const output = readSource('components/studio/StudioIdeOutput.tsx');
+    expect(output).toContain("'/d/' + encodeURIComponent(resolvedVideoId)");
+    expect(output).toContain('Open hosted pack');
+    expect(output).toContain('Hosted');
+    expect(output).not.toMatch(/Build live/i);
+  });
+
+  it('deletes orphan HomeProCheckout and Live/ProjectWorkspace Home forks', () => {
+    expect(existsSync(join(webSrc, 'components/home/HomeProCheckout.tsx'))).toBe(false);
+    expect(existsSync(join(webSrc, 'components/home/LiveOnRamp.tsx'))).toBe(false);
+    expect(existsSync(join(webSrc, 'components/home/ProjectWorkspaceHome.tsx'))).toBe(false);
+    expect(existsSync(join(webSrc, 'components/studio/live/LiveStudioWorkspace.tsx'))).toBe(false);
+  });
+
+  it('keeps locked Workflow Pro prices and does not invent hire-agent grids', () => {
+    const home = readSource('app/page.tsx');
+    const pricing = readSource('app/pricing/page.tsx');
+    const workbench = readSource('components/OneLoopStudio.tsx');
+    expect(home).toContain('workflowProPriceLabel');
+    expect(home).toContain('$199');
+    expect(home).not.toContain('$19/mo');
+    expect(home).not.toContain('$180');
+    expect(pricing).toContain('ProCheckoutButton');
+    expect(workbench).not.toMatch(/hire.?agent/i);
+    expect(workbench).not.toMatch(/persona grid/i);
+  });
+});

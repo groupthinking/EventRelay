@@ -158,8 +158,9 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.queryByText(/did not load/i)).toBeNull();
 
     cleanup();
-    render(<OneLoopStudio layout="live" />);
-    expect(screen.getByTestId('live-studio')).toBeTruthy();
+    render(<OneLoopStudio />);
+    expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
+    expect(screen.queryByTestId('live-studio')).toBeNull();
     expect(screen.getByTestId('studio-player')).toBeTruthy();
     expect(screen.queryByTestId('studio-player-overlay')).toBeNull();
     expect(screen.queryByText(/did not load/i)).toBeNull();
@@ -236,7 +237,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(iframe.isConnected).toBe(true);
     expect(iframe.src).toContain('start=12');
 
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-transcript'));
+    fireEvent.click(screen.getByTestId('studio-activity-files'));
     fireEvent.click(screen.getByTestId('studio-transcript-seek-0'));
     expect(iframe.isConnected).toBe(true);
     expect(iframe.src).toContain('start=4');
@@ -377,7 +378,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-ide-chat-input')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-chat-send')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-output')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-tasks'));
+    fireEvent.click(screen.getByTestId('studio-activity-tools'));
     // Cut 6: PackWorkbench deleted; proposed tools live on Tasks & Tools IA.
     expect(screen.getByTestId('studio-proposed-tool-card').textContent).toMatch(/Workflow API/);
     const ship = screen.getByTestId('studio-ide-ship') as HTMLButtonElement;

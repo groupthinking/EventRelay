@@ -48,12 +48,11 @@ describe('Home is a sell page; Studio is the workbench', () => {
 
   it('does not claim arbitrary-video production E2E or a guaranteed transcript', () => {
     const home = readSource('app/page.tsx');
-    const checkout = readSource('components/home/HomeProCheckout.tsx');
     const nav = readSource('components/Nav.tsx');
     const layout = readSource('app/layout.tsx');
     const structured = readSource('components/StructuredData.tsx');
     const ogAlt = readSource('app/opengraph-image.tsx');
-    const sellCopy = `${home}\n${checkout}\n${nav}\n${layout}\n${structured}\n${ogAlt}`;
+    const sellCopy = `${home}\n${nav}\n${layout}\n${structured}\n${ogAlt}`;
     expect(home).toContain('Turn YouTube into bound tasks.');
     expect(home).toContain('Transcript quality varies by source.');
     expect(home).toContain('Transcript quality varies by source');
@@ -85,10 +84,8 @@ describe('Home is a sell page; Studio is the workbench', () => {
     expect(paste).toContain('uvai-input');
   });
 
-  it('keeps the checkout controls and pricing link keyboard-visible', () => {
-    const checkout = readSource('components/home/HomeProCheckout.tsx');
+  it('keeps the pricing checkout controls keyboard-visible', () => {
     const button = readSource('components/billing/ProCheckoutButton.tsx');
-    expect(checkout).toContain('focus-visible:ring-2');
     expect(button).toContain('focus-visible:ring-2');
   });
 
@@ -127,7 +124,7 @@ describe('Home is a sell page; Studio is the workbench', () => {
     const config = readWebFile('next.config.js');
     expect(config).toContain("source: '/features'");
     expect(config).toContain("source: '/playground'");
-    expect(config).toMatch(/source: '\/features'[\s\S]*destination: '\/(\?shell=classic)?'/);
+    expect(config).toMatch(/source: '\/features'[\s\S]*destination: '\/'/);
     expect(config).toMatch(/source: '\/playground'[\s\S]*destination: '\/'/);
     expect(config).toContain("source: '/dashboard'");
     expect(config).toContain("destination: '/studio'");

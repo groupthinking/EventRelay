@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Check, Copy, Download, ExternalLink, Monitor, Play, Quote, Smartphone } from 'lucide-react';
 import type { Video } from '@/store/dashboard-types';
 import type { ExtractedEvent } from '@/lib/types';
@@ -14,12 +14,12 @@ import StudioBoundTasks from './StudioBoundTasks';
 
 export type OutputSection = StudioOutputSection;
 
-const SECTIONS: Array<{ id: OutputSection; label: string }> = [
-  { id: 'preview', label: 'Preview' },
-  { id: 'tasks', label: 'Tasks & Tools' },
-  { id: 'code', label: 'Code & Spec' },
-  { id: 'transcript', label: 'Transcript' },
-];
+const SECTION_LABELS: Record<OutputSection, string> = {
+  preview: 'Preview',
+  tasks: 'Tasks & Tools',
+  code: 'Code & Spec',
+  transcript: 'Transcript',
+};
 
 export type StudioIdeOutputProps = {
   video: Video | undefined;
@@ -27,12 +27,8 @@ export type StudioIdeOutputProps = {
   eventsEmptyMessage?: string;
   stackChecks?: StudioStackCheckView[];
   previewVideoId?: string | null;
-  previewReady?: boolean;
-  onBuildLive?: () => void;
-  buildBusy?: boolean;
-  focusPreviewSignal?: number | string | null;
+  /** Section driven solely by the Studio activity rail (no parallel tab nav). */
   activeSection?: OutputSection;
-  onSectionChange?: (section: OutputSection) => void;
   onSeek?: (seconds: number) => void;
   /** Quote a transcript line into the chat composer (Quote-to-Chat). */
   onQuoteToChat?: (text: string, timestampSec?: number) => void;
@@ -44,12 +40,9 @@ export type StudioIdeOutputProps = {
 };
 
 /**
- * Right-pane Deliverables workbench for UVAI Studio.
- * Organized into 4 plain-English single-row tabs:
- * - Preview: Live `/d/{videoId}` artifact in a Webflow-style Desktop (full width) | Mobile (390px) frame
- * - Tasks & Tools: Bound tasks, proposed actions, chapters, detected events, tools/stack, and key topics
- * - Code & Spec: Extracted code snippets, starter artifacts, G.A.T.E. spec, and verification checklist
- * - Transcript: Click-to-seek timestamped transcript and visual keyframes
+ * Context-rail output for UVAI Studio (Site shell collapse).
+ * Section content is selected by the activity rail only — no parallel deliverable tabs.
+ * Preview deep-links `/d/{videoId}` read-only; no Build-live / Verify-live claim path.
  */
 export default function StudioIdeOutput({
   video,
@@ -57,61 +50,20 @@ export default function StudioIdeOutput({
   eventsEmptyMessage,
   stackChecks = [],
   previewVideoId,
-  previewReady = false,
-  onBuildLive,
-  buildBusy = false,
-  focusPreviewSignal,
   activeSection,
-  onSectionChange,
   onSeek,
   onQuoteToChat,
   transcriptEta = null,
   showTranscriptRetry = false,
   onRetryTranscript,
 }: StudioIdeOutputProps) {
-  const [internalActive, setInternalActive] = useState<OutputSection>(
-    previewReady ? 'preview' : 'tasks',
-  );
+  const [internalActive] = useState<OutputSection>('tasks');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [copiedTranscript, setCopiedTranscript] = useState(false);
-  const prevPreviewReadyRef = useRef(Boolean(previewReady));
-  const appliedFocusPreviewSignalRef = useRef<number | string | null | undefined>(undefined);
 
   const active = activeSection ?? internalActive;
-
-  const selectSection = (next: OutputSection) => {
-    if (activeSection === undefined) {
-      setInternalActive(next);
-    }
-    onSectionChange?.(next);
-  };
-
-  useEffect(() => {
-    if (previewReady && !prevPreviewReadyRef.current) {
-      if (activeSection === undefined) {
-        setInternalActive('preview');
-      }
-      onSectionChange?.('preview');
-    }
-    prevPreviewReadyRef.current = Boolean(previewReady);
-  }, [previewReady, activeSection, onSectionChange]);
-
-  useEffect(() => {
-    // A sticky focus signal must not re-force Preview when the section changes.
-    if (focusPreviewSignal == null || focusPreviewSignal === '' || focusPreviewSignal === 0) {
-      return;
-    }
-    if (Object.is(appliedFocusPreviewSignalRef.current, focusPreviewSignal)) {
-      return;
-    }
-    appliedFocusPreviewSignalRef.current = focusPreviewSignal;
-    if (activeSection === undefined) {
-      setInternalActive('preview');
-    }
-    onSectionChange?.('preview');
-  }, [focusPreviewSignal, activeSection, onSectionChange]);
 
   const resolvedVideoId =
     previewVideoId?.trim() ||
@@ -139,9 +91,7 @@ export default function StudioIdeOutput({
   const toolNames: string[] = proposedTools.map((tool) => tool.name);
 
   const isProcessing = video?.status === 'processing' && !video?.videoPack;
-  const canRenderPreview = Boolean(
-    resolvedVideoId && !isProcessing && (previewReady || Boolean(video?.videoPack)),
-  );
+  const canRenderPreview = Boolean(resolvedVideoId && !isProcessing && Boolean(video?.videoPack));
 
   const packSegments = pack?.transcript?.segments ?? [];
   const parsedTranscript =
@@ -257,53 +207,12 @@ export default function StudioIdeOutput({
   return (
     <div data-testid="studio-ide-output" className="flex h-full min-h-0 flex-col bg-[var(--uvai-bg)]">
       <div className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--uvai-border-strong)] bg-[var(--uvai-surface)] px-1.5 py-1 sm:px-2 sm:py-1.5">
-        <div
-          role="tablist"
-          aria-label="Output sections"
-          data-testid="studio-ide-output-tablist"
-          className="flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        <p
+          data-testid="studio-ide-output-section-label"
+          className="min-w-0 flex-1 truncate px-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--uvai-ink-soft)]"
         >
-          {SECTIONS.map((s) => {
-            const isSelected = active === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                id={`studio-ide-output-tab-${s.id}`}
-                aria-selected={isSelected}
-                aria-controls={`studio-ide-output-panel-${s.id}`}
-                data-testid={`studio-ide-output-tab-${s.id}`}
-                onClick={() => selectSection(s.id)}
-                onKeyDown={(event) => {
-                  const idx = SECTIONS.findIndex((item) => item.id === s.id);
-                  const next =
-                    event.key === 'ArrowRight'
-                      ? SECTIONS[(idx + 1) % SECTIONS.length]
-                      : event.key === 'ArrowLeft'
-                        ? SECTIONS[(idx + SECTIONS.length - 1) % SECTIONS.length]
-                        : event.key === 'Home'
-                          ? SECTIONS[0]
-                          : event.key === 'End'
-                            ? SECTIONS[SECTIONS.length - 1]
-                            : null;
-                  if (next) {
-                    event.preventDefault();
-                    selectSection(next.id);
-                    document.getElementById(`studio-ide-output-tab-${next.id}`)?.focus();
-                  }
-                }}
-                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 text-[10.5px] font-medium transition-colors sm:px-2 sm:text-[11px] lg:px-2.5 lg:text-xs ${
-                  isSelected
-                    ? 'bg-[#146ef5] text-white'
-                    : 'bg-transparent text-[var(--uvai-ink-soft)] hover:bg-[var(--uvai-surface-warm)] hover:text-[var(--uvai-ink)]'
-                }`}
-              >
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
+          {SECTION_LABELS[active]}
+        </p>
         <button
           type="button"
           onClick={downloadMarkdownPack}
@@ -318,9 +227,8 @@ export default function StudioIdeOutput({
       </div>
 
       <div
-        role="tabpanel"
         id={`studio-ide-output-panel-${active}`}
-        aria-labelledby={`studio-ide-output-tab-${active}`}
+        data-testid={`studio-ide-output-panel-${active}`}
         className="min-h-0 flex-1 overflow-y-auto bg-[var(--uvai-bg)] p-3 sm:p-4"
       >
         {active === 'preview' && (
@@ -329,8 +237,8 @@ export default function StudioIdeOutput({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--uvai-border)] bg-[var(--uvai-surface)] px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="inline-flex shrink-0 items-center rounded-full border border-[#1E9A80]/45 bg-[#1E9A80]/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#1E9A80]">
-                      {previewReady ? 'Live' : 'Preview'}
+                    <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--uvai-ink-soft)]">
+                      Hosted
                     </span>
                     <span className="hidden truncate font-mono text-xs text-[var(--uvai-ink-soft)] sm:inline">
                       /d/{resolvedVideoId}
@@ -374,19 +282,6 @@ export default function StudioIdeOutput({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
-                    {onBuildLive ? (
-                      <button
-                        type="button"
-                        data-testid="studio-ide-preview-verify"
-                        aria-label="Verify live preview"
-                        title={`Compile the stored Video Pack for ${resolvedVideoId}.`}
-                        disabled={buildBusy}
-                        onClick={() => onBuildLive()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-2.5 py-1 text-xs font-medium text-[var(--uvai-ink-soft)] transition-colors hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:opacity-40"
-                      >
-                        {buildBusy ? 'Verifying…' : 'Verify live'}
-                      </button>
-                    ) : null}
                     <a
                       href={'/d/' + encodeURIComponent(resolvedVideoId)}
                       target="_blank"
@@ -394,7 +289,7 @@ export default function StudioIdeOutput({
                       data-testid="studio-ide-preview-open-tab"
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] px-2.5 py-1 text-xs font-medium text-[var(--uvai-ink)] transition-colors hover:border-[var(--uvai-accent)]"
                     >
-                      <span>Open full preview</span>
+                      <span>Open hosted pack</span>
                       <ExternalLink size={12} aria-hidden="true" />
                     </a>
                   </div>
@@ -417,7 +312,7 @@ export default function StudioIdeOutput({
                   >
                     <iframe
                       src={'/d/' + encodeURIComponent(resolvedVideoId)}
-                      title="Live web artifact preview"
+                      title="Hosted pack preview"
                       data-testid="studio-ide-preview-iframe"
                       className="h-full min-h-[320px] w-full flex-1 border-0 bg-white"
                     />
@@ -426,25 +321,14 @@ export default function StudioIdeOutput({
               </>
             ) : (
               <div className="uvai-card flex flex-col items-start gap-3 p-6">
-                <p className="uvai-section-label">Live preview</p>
+                <p className="uvai-section-label">Hosted pack preview</p>
                 <p className="text-sm font-medium text-[var(--uvai-ink)]">
                   {isProcessing
-                    ? `Extracting Video Pack for ${resolvedVideoId}. The live web artifact will load here automatically when ready.`
+                    ? `Extracting Video Pack for ${resolvedVideoId}. The hosted /d/ preview loads here when the pack is ready.`
                     : resolvedVideoId
-                      ? `Analyze ${resolvedVideoId} to generate its live web artifact at /d/${resolvedVideoId}.`
-                      : 'Analyze a YouTube video to generate and preview its interactive web artifact here.'}
+                      ? `Analyze ${resolvedVideoId} to open its hosted pack at /d/${resolvedVideoId}.`
+                      : 'Analyze a YouTube video to preview its hosted pack deliverable here.'}
                 </p>
-                {!isProcessing && resolvedVideoId && onBuildLive ? (
-                  <button
-                    type="button"
-                    data-testid="studio-ide-preview-build-cta"
-                    disabled={buildBusy}
-                    onClick={() => onBuildLive()}
-                    className="uvai-btn uvai-btn-primary"
-                  >
-                    {buildBusy ? 'Generating…' : 'Generate preview'}
-                  </button>
-                ) : null}
               </div>
             )}
           </div>

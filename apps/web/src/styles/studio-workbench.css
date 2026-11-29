@@ -773,6 +773,12 @@
 /* ============================================================
    <= 679px: single pane + sticky bottom dock tablist
    ============================================================ */
+
+/* Desktop: hide the mobile Deliverables activity strip (rail owns modes). */
+.uvai-cards.template-studio-shell .studio-mobile-activity {
+  display: none;
+}
+
 @media (max-width: 679px) {
   .uvai-cards.template-studio-shell {
     max-width: 100%;
@@ -790,6 +796,52 @@
 
   .uvai-cards.template-studio-shell .studio-activity-rail {
     display: none;
+  }
+
+  /* Same rail modes as desktop — Tools · Files · Canvas · Code — for Deliverables. */
+  .uvai-cards.template-studio-shell .studio-mobile-activity {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 4px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--uvai-border-strong);
+    background: var(--uvai-surface);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .uvai-cards.template-studio-shell .studio-mobile-activity::-webkit-scrollbar {
+    display: none;
+  }
+  .uvai-cards.template-studio-shell .studio-mobile-activity__btn {
+    flex: 1 1 0;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 56px;
+    min-height: 44px;
+    padding: 6px 4px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--uvai-ink-soft);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .uvai-cards.template-studio-shell .studio-mobile-activity__btn[data-active='true'] {
+    background: var(--uvai-accent);
+    color: #ffffff;
+  }
+  .uvai-cards.template-studio-shell .studio-mobile-activity__icon {
+    width: 16px;
+    height: 16px;
+  }
+  .uvai-cards.template-studio-shell .studio-mobile-activity__label {
+    line-height: 1.1;
   }
 
   .uvai-cards.template-studio-shell .studio-context-rail {

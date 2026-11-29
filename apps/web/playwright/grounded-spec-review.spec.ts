@@ -12,9 +12,8 @@ async function openCodeAndSpecTab(page: Page) {
   if (await deliverablesDockTab.isVisible()) {
     await deliverablesDockTab.click();
   }
-  await page.getByTestId('studio-ide-output-tab-code').click();
+  await page.getByTestId('studio-activity-code').click();
 }
-
 async function seedReview(page: Page, baseURL: string | undefined, storageBlocked = false) {
   if (!baseURL || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
     throw new Error('Synthetic review tests require an explicit local BASE_URL; never run against production.');
