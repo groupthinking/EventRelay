@@ -39,11 +39,6 @@ export type StudioIdeOutputProps = {
   onRetryTranscript?: () => void;
 };
 
-/**
- * Context-rail output for UVAI Studio (Site shell collapse).
- * Section content is selected by the activity rail only — no parallel deliverable tabs.
- * Preview deep-links `/d/{videoId}` read-only; no Build-live / Verify-live claim path.
- */
 export default function StudioIdeOutput({
   video,
   specReview,
@@ -57,13 +52,12 @@ export default function StudioIdeOutput({
   showTranscriptRetry = false,
   onRetryTranscript,
 }: StudioIdeOutputProps) {
-  const [internalActive] = useState<OutputSection>('tasks');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
   const [transcriptQuery, setTranscriptQuery] = useState('');
   const [copiedTranscript, setCopiedTranscript] = useState(false);
 
-  const active = activeSection ?? internalActive;
+  const active = activeSection ?? 'tasks';
 
   const resolvedVideoId =
     previewVideoId?.trim() ||

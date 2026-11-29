@@ -137,11 +137,6 @@ const PROCESS_TILES = [
 
 const AGENT_FLOW = ['Video', 'Video Pack', 'Tasks', 'Checks', 'Review'] as const;
 
-/**
- * Single Home sell skin (Site shell collapse):
- * classic HomeTemplateShell paste + Get Pro island. No dual-home or
- * query-string shell product fork.
- */
 export default async function HomePage() {
   const showCustomBadge = await customBadge();
 
