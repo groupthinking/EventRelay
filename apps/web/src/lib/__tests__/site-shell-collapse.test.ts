@@ -44,10 +44,13 @@ describe('Site shell collapse (Paper §5)', () => {
     expect(workbench).not.toContain('StudioLayout');
   });
 
-  it('hard-gates liveStudio and projectWorkspace defaults to false', () => {
+  it('does not keep retired liveStudio or projectWorkspace flags', () => {
     const flags = readSource('flags.ts');
-    expect(flags).toMatch(/liveStudio[\s\S]*?defaultValue:\s*false/);
-    expect(flags).toMatch(/projectWorkspace[\s\S]*?defaultValue:\s*false/);
+    expect(flags).toContain('customBadge');
+    expect(flags).not.toMatch(/\bliveStudio\b/);
+    expect(flags).not.toMatch(/\bprojectWorkspace\b/);
+    expect(flags).not.toContain("key: 'live-studio'");
+    expect(flags).not.toContain("key: 'project-workspace'");
     expect(flags).not.toContain("process.env.VERCEL_ENV !== 'production'");
   });
 
@@ -106,6 +109,10 @@ describe('Site shell collapse (Paper §5)', () => {
     expect(existsSync(join(webSrc, 'components/home/LiveOnRamp.tsx'))).toBe(false);
     expect(existsSync(join(webSrc, 'components/home/ProjectWorkspaceHome.tsx'))).toBe(false);
     expect(existsSync(join(webSrc, 'components/studio/live/LiveStudioWorkspace.tsx'))).toBe(false);
+    expect(existsSync(join(webSrc, 'lib/use-progressive-count.ts'))).toBe(false);
+    expect(existsSync(join(webSrc, 'lib/live-studio-dispatch.ts'))).toBe(false);
+    expect(existsSync(join(webSrc, 'lib/live-studio-tasks.ts'))).toBe(false);
+    expect(existsSync(join(webSrc, 'styles/project-workspace-home.css'))).toBe(false);
   });
 
   it('keeps locked Workflow Pro prices and does not invent hire-agent grids', () => {

@@ -8,7 +8,6 @@ export const metadata: Metadata = {
   alternates: { canonical: '/studio' },
 };
 
-/** Sole Studio entry: StudioIdeShell workbench. No live/classic fork. */
 export default function StudioPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[var(--uvai-bg)]" />}>
