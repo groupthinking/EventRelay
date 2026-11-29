@@ -90,4 +90,40 @@ describe('Studio IA — activity rail only (shell collapse)', () => {
       expect(screen.getByTestId('fixture-player').textContent).toBe('auJzb1D-fag');
     }
   });
+
+  it('mobile Deliverables reaches Preview / Code / Transcript via rail modes (no dual tabs)', () => {
+    vi.stubGlobal('React', React);
+    render(<RailOnlyHarness />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
+    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
+    expect(screen.getByTestId('studio-mobile-activity')).toBeTruthy();
+    expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
+
+    const cases: Array<{
+      mode: 'tools' | 'files' | 'canvas' | 'code';
+      section: OutputSection;
+    }> = [
+      { mode: 'tools', section: 'tasks' },
+      { mode: 'canvas', section: 'preview' },
+      { mode: 'code', section: 'code' },
+      { mode: 'files', section: 'transcript' },
+    ];
+
+    for (const { mode, section } of cases) {
+      fireEvent.click(screen.getByTestId(`studio-mobile-activity-${mode}`));
+      expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe(mode);
+      expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
+      expect(screen.getByTestId(`studio-ide-output-${section}`)).toBeTruthy();
+      expect(screen.getByTestId('studio-mobile-activity-' + mode).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    }
+
+    // Re-tapping Deliverables preserves the current output-bound mode (not forced Tools).
+    fireEvent.click(screen.getByTestId('studio-mobile-activity-code'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('code');
+    expect(screen.getByTestId('studio-ide-output-code')).toBeTruthy();
+  });
 });

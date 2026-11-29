@@ -30,6 +30,17 @@ const ACTIVITY_ITEMS = [
   Icon: typeof Film;
 }>;
 
+/** Output-bound rail modes — reachable on mobile when Deliverables is open (rail is CSS-hidden ≤679px). */
+const OUTPUT_ACTIVITY_ITEMS = ACTIVITY_ITEMS.filter(
+  (item): item is (typeof ACTIVITY_ITEMS)[number] & {
+    id: 'tools' | 'files' | 'canvas' | 'code';
+  } =>
+    item.id === 'tools' ||
+    item.id === 'files' ||
+    item.id === 'canvas' ||
+    item.id === 'code',
+);
+
 export type StudioIdeShellProps = {
   toolbar: ReactNode;
   videoPane: ReactNode;
@@ -58,14 +69,18 @@ function mobilePaneFor(mode: StudioActivityMode): MobilePane {
   }
 }
 
-function activityForMobilePane(pane: MobilePane): StudioActivityMode {
+function activityForMobilePane(
+  pane: MobilePane,
+  current: StudioActivityMode,
+): StudioActivityMode {
   switch (pane) {
     case 'video':
       return 'video';
     case 'chat':
       return 'agents';
     case 'output':
-      return 'tools';
+      // Keep Tools/Files/Canvas/Code when already on Deliverables; default to Tools.
+      return mobilePaneFor(current) === 'output' ? current : 'tools';
     default: {
       const _exhaustive: never = pane;
       return _exhaustive;
@@ -94,9 +109,11 @@ function contextLabel(mode: StudioActivityMode): string {
 }
 
 /**
- * Hybrid D stage shell (Cut 1):
+ * Hybrid D stage shell (Cut 1 + site shell collapse):
  * - Desktop: Builder-pattern activity rail + dominant video/pack stage + context rail.
  * - Mobile (<=679px): stage-first tabs (Source | Conversation | Deliverables).
+ *   Deliverables exposes Tools · Files · Canvas · Code (same rail modes) so Preview /
+ *   Transcript / Code stay reachable without restoring deliverable dual-nav tabs.
  * Media owns the first viewport; chat never eats the stage; no persona grid.
  */
 export default function StudioIdeShell({
@@ -125,7 +142,7 @@ export default function StudioIdeShell({
   };
 
   const selectMobilePane = (pane: MobilePane) => {
-    selectActivity(activityForMobilePane(pane));
+    selectActivity(activityForMobilePane(pane, activityMode));
   };
 
   return (
@@ -192,6 +209,35 @@ export default function StudioIdeShell({
           </button>
         ))}
       </div>
+
+      {showOutputContext ? (
+        <div
+          data-testid="studio-mobile-activity"
+          className="studio-mobile-activity"
+          role="toolbar"
+          aria-label="Deliverable activity modes"
+        >
+          {OUTPUT_ACTIVITY_ITEMS.map(({ id, label, Icon }) => {
+            const selected = activityMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`studio-mobile-activity-${id}`}
+                aria-label={label}
+                aria-pressed={selected}
+                title={label}
+                onClick={() => selectActivity(id)}
+                className="studio-mobile-activity__btn"
+                data-active={selected ? 'true' : undefined}
+              >
+                <Icon aria-hidden className="studio-mobile-activity__icon" strokeWidth={1.75} />
+                <span className="studio-mobile-activity__label">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <main
         aria-label="Studio workspace"
