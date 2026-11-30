@@ -11,12 +11,12 @@
 - [x] Author `docs/architecture/VIDEO_TO_CODE_MULTIPASS.md` with Mermaid (no style colors)
 - [x] Map passes to existing code: `studio-agent-graph.ts`, `agent_graph.py`, Linked SOP, harness grind guard
 - [x] Cross-link from `HARNESS_DECOUPLING_SPEC.md`
-- [ ] Commit, push, open PR
+- [x] Commit, push, open PR (#2911)
 
 ## 3. Definition of Done (Success Verification)
 * **Expected Outcome:** One canonical flowchart doc that shows multi-pass ingest → safety route → intent/packs → generate → self-correct → handoff, with brain/sandbox and grind-guard escalations.
 * **Verification Method:** Diff review; Mermaid parses without reserved-ID / style violations; every node cites a real module or SOP policy.
-* **Proof Artifact:** This PLAN.md + PR link after push.
+* **Proof Artifact:** https://github.com/groupthinking/EventRelay/pull/2911
 
 ## 4. Post-Task Reflection
 * **What was done:** Added canonical multipass flowchart; retired linear CapabilityRouter diagram as primary.
