@@ -16,7 +16,7 @@
 ## 3. Definition of Done (Success Verification)
 * **Expected Outcome:** One canonical flowchart doc that shows multi-pass ingest → safety route → intent/packs → generate → self-correct → handoff, with brain/sandbox and grind-guard escalations.
 * **Verification Method:** Diff review; Mermaid parses without reserved-ID / style violations; every node cites a real module or SOP policy.
-* **Proof Artifact:** https://github.com/groupthinking/EventRelay/pull/2911
+* **Proof Artifact:** https://github.com/groupthinking/EventRelay/pull/2911 (Closes #2912)
 
 ## 4. Post-Task Reflection
 * **What was done:** Added canonical multipass flowchart; retired linear CapabilityRouter diagram as primary.
