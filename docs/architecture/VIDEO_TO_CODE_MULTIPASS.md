@@ -27,7 +27,7 @@
 |---|---|
 | Single CapabilityRouter fork into AlwaysOn vs Conditional packs | **Outcome & Safety Router** after multimodal evidence; packs are a **manifest** produced in Pass 3 |
 | Formalize_Gates as one box after packs | Formalization is continuous: quality gates each pass + evaluator loop + deploy hold |
-| Flat generate → execute | **Generator ↔ Evaluator** cycle with grind-guard ceilings, then package handoff |
+| Flat generate → execute | **Generator ↔ Evaluator** cycle with **implemented** max-iteration stop, then package handoff; full grind-guard budgets are harness **policy** (not wired in loops yet) |
 | Implicit single process | **Persistent Brain** (trajectory, SOP, receipts) vs **Ephemeral Sandbox** (ASR, vision, codegen workers) |
 
 Stage-gated capability packs remain. They are **inputs to Pass 3–6**, not a top-level binary split that replaces the agent graph.
@@ -57,7 +57,7 @@ flowchart TD
   subgraph pass2 [Pass2_Outcome_and_Safety_Router]
     safetyRouter[ConditionalRouter]
     unsafeHold[Unsafe_or_QualityFail_Hold]
-    escalateAuth[AWAITING_AUTHORIZATION]
+    escalateAuth[Target_AWAITING_AUTHORIZATION]
   end
 
   subgraph pass3 [Pass3_Intent_and_PackManifest]
@@ -74,10 +74,11 @@ flowchart TD
 
   subgraph pass5 [Pass5_Evaluator_Optimizer]
     evaluator[SelfCorrection_Evaluator]
-    grindGuard[GrindGuard_Budgets]
     refine[Inject_Critique_and_Retry]
     converged[Converged_Package]
-    budgetStop[SUSPENDED_BUDGET_EXCEEDED]
+    maxIterStop[Implemented_MaxIterations_Stop]
+    grindGuard[Target_GrindGuard_Budgets]
+    budgetStop[Target_SUSPENDED_BUDGET_EXCEEDED]
   end
 
   subgraph pass6 [Pass6_Package_and_Deploy_Handoff]
@@ -107,20 +108,21 @@ flowchart TD
 
   pickGen --> sandboxWorker
   sandboxWorker --> evaluator
-  evaluator -->|"fail_and_budget_ok"| refine
+  evaluator -->|"fail_and_iterations_remain"| refine
   refine --> sandboxWorker
   evaluator -->|"pass"| converged
-  evaluator -->|"budget_ceiling"| budgetStop
-  grindGuard -.-> evaluator
+  evaluator -->|"max_iterations_reached"| maxIterStop
+  grindGuard -.->|"policy_not_wired"| budgetStop
+  budgetStop -.-> l3
 
   converged --> packageHandoff
+  maxIterStop --> packageHandoff
   packageHandoff --> stackHold
   stackHold --> shipOrWait
 
   joinEvidence --> l1
   linkedSop --> l2
   shipOrWait --> l3
-  budgetStop --> l3
   escalateAuth --> l3
 ```
 
@@ -139,7 +141,8 @@ flowchart TD
 
 - Studio node: `conditional_router` ([studio-agent-graph](../../apps/web/src/lib/studio-agent-graph.ts)).
 - Routes on `unsafe`, missing video id, or failed quality — not on “which slash-command pack.”
-- Fail-closed → `AWAITING_AUTHORIZATION` with serialized intermediate state ([harness grind guard](./HARNESS_DECOUPLING_SPEC.md)).
+- **Implemented today:** fail-closed hold / non-ready graph state (no package promotion while `unsafe` or evidence missing).
+- **Harness policy (not yet a runtime enum on this path):** clean escalation to `AWAITING_AUTHORIZATION` with serialized intermediate state ([HARNESS_DECOUPLING_SPEC](./HARNESS_DECOUPLING_SPEC.md) §2.3).
 
 ### Pass 3 — Intent + Capability Pack Manifest
 
@@ -156,9 +159,10 @@ flowchart TD
 
 ### Pass 5 — Evaluator-Optimizer (cyclic)
 
-- `execute_self_correction_loop` / `runStudioSelfCorrectionLoop` (max iterations default 3).
+- **Implemented:** `execute_self_correction_loop` / `runStudioSelfCorrectionLoop` (default `max_iterations` / `maxIterations` = 3).
 - Evaluator returns `(passed, critique)`; critique reinjected as differential feedback.
-- **Grind guard:** token ceiling, tool-call bound, wall-clock/cost → `SUSPENDED_BUDGET_EXCEEDED` with receipt (not a crash loop).
+- On exhaustion, loops return `success: false` / non-converged graph state with an iteration-limit error — they do **not** emit `SUSPENDED_BUDGET_EXCEEDED` or write a budget receipt.
+- **Harness policy (target, not wired in these loops):** token ceiling, tool-call bound, and wall-clock/cost caps that serialize state and transition to `SUSPENDED_BUDGET_EXCEEDED` ([HARNESS_DECOUPLING_SPEC](./HARNESS_DECOUPLING_SPEC.md) §2.3).
 
 ### Pass 6 — Package & Deploy Handoff
 
