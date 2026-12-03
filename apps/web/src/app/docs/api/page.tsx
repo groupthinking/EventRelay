@@ -21,7 +21,7 @@ type Endpoint = {
 
 const ENDPOINTS: Endpoint[] = [
   { method: 'GET', path: '/api', summary: 'Service descriptor (name, version, status).' },
-  { method: 'POST', path: '/api/transcribe', summary: 'Fetch a transcript for a YouTube URL.', body: '{ "url": "https://youtu.be/..." }' },
+  { method: 'POST', path: '/api/transcribe', summary: 'Fetch a YouTube transcript. code is verified_transcript, derived_context_only, or transcription_unavailable.', body: '{ "url": "https://youtu.be/..." }' },
   { method: 'POST', path: '/api/chat', summary: 'Conversational query over an analyzed video.' },
   { method: 'POST', path: '/api/video/pack', summary: 'Emit a hashed Video Pack from a YouTube URL.', body: '{ "url": "https://www.youtube.com/watch?v=..." }' },
   { method: 'GET', path: '/api/video/pack', summary: 'Poll a pack by video_id or source_hash until ready (202 processing → 200 success).', body: '?video_id=auJzb1D-fag' },
@@ -30,6 +30,7 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'GET', path: '/api/video/assemble', summary: 'Same stored-pack lookup as sandbox plus a planned assembly receipt (file hashes, pinned deps, unresolved requirements). Gates are labeled untested — HTTP does not run npm.' },
   { method: 'POST', path: '/api/video/assemble', summary: 'Planned assembly receipt by paste-URL identity. Requires a ready pack. Does not install, build, or typecheck on the server.', body: '{ "url": "https://www.youtube.com/watch?v=..." }' },
   { method: 'POST', path: '/api/workflows/video-to-actions', summary: 'Start the Studio analysis workflow.', body: '{ "url": "https://www.youtube.com/watch?v=..." }' },
+  { method: 'POST', path: '/api/mcp', summary: 'Video Pack MCP (video_pack_create, video_pack_read). Create uses the same daily admission as POST /api/video/pack.', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' },
 ];
 
 const METHOD_COLOR: Record<Endpoint['method'], string> = {

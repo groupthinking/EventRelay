@@ -83,7 +83,9 @@
     "vitest@^5.0.0": "^5.0.3",
     "@modelcontextprotocol/sdk": {
       "json-schema-typed": "9.0.0"
-    }
+    },
+    "ws": "^8.23.0",
+    "cross-spawn": "^7.1.2"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.152",

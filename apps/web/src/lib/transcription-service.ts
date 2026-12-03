@@ -8,7 +8,7 @@ import { GEMINI_SEARCH_MODEL } from '@/lib/gemini-models';
 import { gatewayChat, hasAiGatewayKey, toGatewayModelId } from '@/lib/vercel-ai-gateway';
 import { assertPublicHttpUrl } from '@/lib/ssrf-guard';
 import { hasTranscriptAdvice, isTrustedTranscriptSource } from '@/lib/analysis-evidence';
-import { fetchYouTubeCaptions } from '@/lib/youtube-captions';
+import { fetchCaptionEvidence } from '@/lib/caption-evidence';
 
 let _openai: OpenAI | null = null;
 function getOpenAI() {
@@ -73,6 +73,8 @@ export interface TranscriptionResult {
   acquiredAt?: string;
   /** Search/metadata reconstruction may be useful context, but is never a transcript. */
   derivedContent?: string;
+  /** Supadata native caption requests bill 1. Watch-page captions and search context bill 0 here. */
+  billableRequests?: number;
   wordCount?: number;
   metadata?: any;
   error?: string;
@@ -116,6 +118,7 @@ export function parseVerifiedBackendTranscript(
     return null;
   }
 
+  const nativeCaption = source.trim().toLowerCase() === 'supadata-native';
   return {
     success: true,
     transcript,
@@ -124,10 +127,15 @@ export function parseVerifiedBackendTranscript(
     verified: true,
     acquisitionMethod: source.startsWith('speech_to_text')
       ? 'backend-speech-to-text'
-      : 'backend-caption-api',
+      : nativeCaption
+        ? 'supadata-native'
+        : 'backend-caption-api',
     sourceUrl,
     acquiredAt: new Date().toISOString(),
     wordCount: transcript.split(/\s+/).length,
+    // The hosted caption service bills one Supadata credit for mode=native.
+    // Watch-page and youtube_transcript_api hits stay at 0.
+    billableRequests: nativeCaption ? 1 : 0,
   };
 }
 
@@ -188,21 +196,25 @@ export async function fetchTranscript({
     }
   }
 
-  // Strategy 1b: timed YouTube captions from the watch page (no FastAPI).
+  // Strategy 1b: watch-page captions, then Supadata native when that key is set.
+  // fetchCaptionEvidence does not call Supadata until the watch page misses,
+  // and it never requests AI-generated transcripts.
   if (url && !audioUrl) {
     try {
-      const captions = await fetchYouTubeCaptions(url, language);
+      const captions = await fetchCaptionEvidence(url, language);
       if (captions) {
+        const native = captions.source === 'supadata-native';
         return {
           success: true,
           transcript: captions.transcript,
           segments: captions.segments,
           source: captions.source,
           verified: true,
-          acquisitionMethod: 'youtube-captions',
+          acquisitionMethod: native ? 'supadata-native' : 'youtube-captions',
           sourceUrl: url,
           acquiredAt: new Date().toISOString(),
           wordCount: captions.transcript.split(/\s+/).length,
+          billableRequests: captions.billableRequests,
         };
       }
     } catch (error) {
