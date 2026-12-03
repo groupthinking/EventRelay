@@ -62,10 +62,10 @@ def main():
             bots.setdefault(login, []).append({"pr": pr["number"], "title": pr["title"]})
 
     claims = gh("issue", "list", "-R", repo, "--label", CLAIM_LABEL, "--state", "open",
-                "--json", "number,title,assignees") or []
+                "--json", "number,title,assignees")
     runs = gh("run", "list", "-R", repo, "--limit", "30",
-              "--json", "workflowName,status,event,createdAt") or []
-    active_workflows = sorted({r["workflowName"] for r in runs})
+              "--json", "workflowName,status,event,createdAt")
+    active_workflows = sorted({r["workflowName"] for r in runs or []})
 
     inventory = {
         "declared_agents": registry.get("agents", []),
@@ -73,7 +73,7 @@ def main():
         "claimed_issues": claims,
         "recently_running_workflows": active_workflows,
         "workflow_triggers": workflow_footprint(),
-        "live_data_available": prs is not None,
+        "live_data_available": all(data is not None for data in (prs, claims, runs)),
     }
 
     out = Path(args.out)
@@ -85,12 +85,18 @@ def main():
     for a in inventory["declared_agents"]:
         lines.append(f"- **{a['name']}**: owns {', '.join(a.get('owns', []))}")
     lines += ["", "## Bots with open PRs"]
-    lines += [f"- {k}: " + ", ".join(f"#{p['pr']}" for p in v) for k, v in bots.items()] or ["- none"]
-    lines += ["", f"## Issues labelled `{CLAIM_LABEL}`"]
-    lines += [f"- #{c['number']} {c['title']}" for c in claims] or ["- none"]
-    lines += ["", "## Workflows that ran recently", *[f"- {w}" for w in active_workflows]]
     if prs is None:
-        lines += ["", "_Live GitHub data unavailable; only static footprint shown._"]
+        lines.append("- unavailable (GitHub query failed)")
+    else:
+        lines += [f"- {k}: " + ", ".join(f"#{p['pr']}" for p in v) for k, v in bots.items()] or ["- none"]
+    lines += ["", f"## Issues labelled `{CLAIM_LABEL}`"]
+    if claims is None:
+        lines.append("- unavailable (GitHub query failed)")
+    else:
+        lines += [f"- #{c['number']} {c['title']}" for c in claims] or ["- none"]
+    lines += ["", "## Workflows that ran recently", *[f"- {w}" for w in active_workflows]]
+    if runs is None:
+        lines.append("- unavailable (GitHub query failed)")
     md = "\n".join(lines) + "\n"
     (out / "agent-inventory.md").write_text(md)
     print(md)
