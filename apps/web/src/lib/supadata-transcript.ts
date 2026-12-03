@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { extractVideoId } from '@/lib/youtube-metadata';
+import { resolveYouTubeSourceId } from '@/lib/video-source-identity';
 import type { CaptionSegment } from '@/lib/youtube-captions';
 
 /**
@@ -81,7 +81,8 @@ export async function fetchSupadataNativeTranscript(
 ): Promise<SupadataNativeTranscript | null> {
   const apiKey = process.env.SUPADATA_API_KEY?.trim();
   if (!apiKey) return null;
-  const videoId = extractVideoId(url);
+  // Strict YouTube identity only — reject host-confused / path-traversal URLs.
+  const videoId = resolveYouTubeSourceId(url);
   if (!videoId) return null;
 
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;

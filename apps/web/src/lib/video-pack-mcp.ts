@@ -94,7 +94,8 @@ export function authorizeVideoPackMcp(request: Request): Response | null {
   const bearer = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim() ?? '';
   const provided = header || bearer;
   if (!apiKeyMatches(provided, expected)) {
-    return json({ error: 'Invalid API key' }, 401);
+    // Keep HTTP 401 and use the JSON-RPC error envelope so MCP clients can parse it.
+    return json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Invalid API key' } }, 401);
   }
   return null;
 }
@@ -124,9 +125,14 @@ async function packToolResult(response: Response): Promise<unknown> {
     billable_requests: billable === '1' ? 1 : 0,
     body,
   };
+  const packStatus =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? String((body as { status?: unknown }).status ?? '')
+      : '';
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
-    isError: response.status >= 400,
+    // Stored extraction failures return HTTP 200 with body.status === 'error'.
+    isError: response.status >= 400 || packStatus === 'error',
   };
 }
 

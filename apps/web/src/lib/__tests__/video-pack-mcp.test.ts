@@ -81,6 +81,11 @@ describe('handleVideoPackMcpPost', () => {
     const create = vi.fn();
     const denied = await handleVideoPackMcpPost(rpc('tools/list'), { create, read: vi.fn() });
     expect(denied.status).toBe(401);
+    await expect(denied.json()).resolves.toEqual({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32001, message: 'Invalid API key' },
+    });
     expect(create).not.toHaveBeenCalled();
 
     const allowed = await handleVideoPackMcpPost(
@@ -93,5 +98,23 @@ describe('handleVideoPackMcpPost', () => {
     );
     expect(allowed.status).toBe(200);
     await expect(allowed.json()).resolves.toMatchObject({ result: {} });
+  });
+
+  it('marks video_pack_read as isError when the pack envelope status is error', async () => {
+    const read = vi.fn(async () =>
+      Response.json(
+        { status: 'error', error: 'extraction failed' },
+        { status: 200, headers: { 'x-billable-requests': '0' } },
+      ),
+    );
+    const res = await handleVideoPackMcpPost(
+      rpc('tools/call', {
+        name: 'video_pack_read',
+        arguments: { video_id: 'auJzb1D-fag' },
+      }),
+      { create: vi.fn(), read },
+    );
+    const body = await res.json();
+    expect(body.result.isError).toBe(true);
   });
 });

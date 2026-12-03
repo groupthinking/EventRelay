@@ -92,4 +92,14 @@ describe('fetchSupadataNativeTranscript', () => {
     await expect(fetchSupadataNativeTranscript('https://example.com/video')).resolves.toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('rejects a host-confused YouTube-looking URL before spending a credit', async () => {
+    vi.stubEnv('SUPADATA_API_KEY', 'test-supadata-key');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(
+      fetchSupadataNativeTranscript('https://evil.example/youtube.com/watch?v=auJzb1D-fag'),
+    ).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
