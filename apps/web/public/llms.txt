@@ -8,6 +8,8 @@ This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-
 
 - [Home](https://uvai.io/): paste a YouTube URL to start a Video Pack run
 - [Studio](https://uvai.io/studio): inspect the transcript, chapters, keyframes, tasks and proposed checks; export tasks
+- [YouTube to agent tasks](https://uvai.io/youtube-to-agent-tasks): how a YouTube tutorial becomes tasks and proposed checks for a coding agent
+- [UVAI vs YouExtractor](https://uvai.io/compare/youextractor): when to use each tool
 - [Pricing](https://uvai.io/pricing): Core plan (no price listed on the page); Workflow Pro is $39/month or $390/year; or self-host the MIT source. Stripe Checkout shows the exact amount before payment.
 
 ## API (for developers and coding agents)
