@@ -172,8 +172,31 @@ export function studioStackCheckView(
   };
 }
 
-export function pickOfficialTemplate(sop: LinkedSop | null | undefined): OfficialTemplate | null {
+export interface PickOfficialTemplateOptions {
+  /**
+   * Prefer the official template for this stack when it is present (e.g. `x`
+   * when the Capability Pack generator family is `xdk`). Aligns Export with
+   * the displayed generator family when multiple starters match.
+   */
+  preferredStack?: string | null;
+  /** Extra stacks to treat as detected (force-added packs / manifest). */
+  extraStacks?: Iterable<string>;
+}
+
+export function pickOfficialTemplate(
+  sop: LinkedSop | null | undefined,
+  options?: PickOfficialTemplateOptions,
+): OfficialTemplate | null {
   const stacks = detectedStacks(sop);
+  for (const stack of options?.extraStacks || []) {
+    const normalized = stack.trim();
+    if (normalized) stacks.add(normalized);
+  }
+  const preferred = options?.preferredStack?.trim();
+  if (preferred && stacks.has(preferred)) {
+    const match = OFFICIAL_TEMPLATES.find((template) => template.stack === preferred);
+    if (match) return match;
+  }
   for (const template of OFFICIAL_TEMPLATES) {
     if (stacks.has(template.stack)) return template;
   }
@@ -272,8 +295,9 @@ CLI source: ${template.repo}
 export function officialTemplateFiles(
   projectName: string,
   sop: LinkedSop | null | undefined,
+  options?: PickOfficialTemplateOptions,
 ): Record<string, string> {
-  const template = pickOfficialTemplate(sop);
+  const template = pickOfficialTemplate(sop, options);
   if (!template) return {};
   if (template.id === 'vercel-next') {
     return {

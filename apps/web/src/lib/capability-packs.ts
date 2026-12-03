@@ -170,7 +170,8 @@ export const CAPABILITY_PACKS: readonly CapabilityPack[] = [
     alwaysOn: false,
     slashCommands: ['/x-mcp-guide'],
     triggerStacks: ['x'],
-    triggerEntities: ['x', 'twitter', 'x api', 'xdk', 'xdk-python', 'x.com'],
+    // Require API/SDK intent — not bare social-platform mentions.
+    triggerEntities: ['x api', 'twitter api', 'xdk', 'xdk-python', 'x developer'],
     holdStacks: [],
     generatorFamily: 'xdk',
   },

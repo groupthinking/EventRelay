@@ -4,13 +4,19 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Download, Play } from 'lucide-react';
 import { parseTimestampToSeconds, extractYouTubeId } from '@/lib/timestamp';
-import { applyPackStackChecks, compileLinkedSop, type LinkedSop } from '@/lib/linked-sop';
+import {
+  applyPackStackChecks,
+  compileLinkedSop,
+  refreshLinkedSopCatalogEntities,
+  type LinkedSop,
+} from '@/lib/linked-sop';
 import {
   deployHoldReason,
   pickOfficialTemplate,
   stackCheckStatus,
   stackCheckStatusLabel,
   studioStackCheckView,
+  type PickOfficialTemplateOptions,
 } from '@/lib/official-templates';
 import {
   addCapabilityPack,
@@ -164,36 +170,50 @@ export default function OneLoopStudio() {
   );
   const linkedSop: LinkedSop | null = useMemo(() => {
     const packTools = packFormation.tools;
-    if (selected?.insights?.linkedSop) {
-      return applyPackStackChecks(selected.insights.linkedSop, packTools);
-    }
-    if (!selected?.transcript && !(selected?.events?.length) && packTools.length === 0) return null;
     const insightActions = (selected?.insights?.actions || []).flatMap((action) => {
       if (typeof action === 'string') {
         return action.trim() ? [{ title: action.trim() }] : [];
       }
-      return action.title?.trim() ? [{ title: action.title, description: action.description, category: action.category }] : [];
+      return action.title?.trim()
+        ? [{ title: action.title, description: action.description, category: action.category }]
+        : [];
     });
-    return applyPackStackChecks(
-      compileLinkedSop({
-        transcript: selected?.transcript,
-        events: (selected?.events || []).map((event) => ({
-          timestamp: parseTimestampToSeconds(event.timestamp) ?? undefined,
-          label: event.title,
-          description: event.description,
-        })),
-        actions: insightActions,
-        topics: selected?.insights?.topics,
+    const evidence = {
+      transcript: selected?.transcript,
+      events: (selected?.events || []).map((event) => ({
+        timestamp: parseTimestampToSeconds(event.timestamp) ?? undefined,
+        label: event.title,
+        description: event.description,
+      })),
+      actions: insightActions,
+      topics: selected?.insights?.topics,
+    };
+    if (selected?.insights?.linkedSop) {
+      // Refresh catalog-derived entities for saved runs (new X/XDK entries, etc.)
+      // while preserving stored SOP steps.
+      return applyPackStackChecks(
+        refreshLinkedSopCatalogEntities(selected.insights.linkedSop, evidence),
         packTools,
-      }),
-      packTools,
-    );
+      );
+    }
+    if (!selected?.transcript && !(selected?.events?.length) && packTools.length === 0) return null;
+    return applyPackStackChecks(compileLinkedSop({ ...evidence, packTools }), packTools);
   }, [selected, packFormation.tools]);
   const stackChecks = packFormation.checks;
   const capabilityPackManifest = useMemo(
     () => compileCapabilityPackManifest(linkedSop, forceAddedPackIds),
     [linkedSop, forceAddedPackIds],
   );
+  const templateOptions: PickOfficialTemplateOptions = useMemo(() => {
+    const preferredStack =
+      capabilityPackManifest.generatorFamily === 'xdk'
+        ? 'x'
+        : null;
+    return {
+      preferredStack,
+      extraStacks: capabilityPackManifest.activated.flatMap((pack) => pack.triggerStacks),
+    };
+  }, [capabilityPackManifest]);
 
   useEffect(() => {
     setForceAddedPackIds([]);
@@ -219,7 +239,7 @@ export default function OneLoopStudio() {
   const holdReason = deployHoldReason(linkedSop, completedChecks, 'anonymous', {
     activatedHoldStacks: capabilityPackManifest.holdStacks,
   });
-  const officialTemplate = pickOfficialTemplate(linkedSop);
+  const officialTemplate = pickOfficialTemplate(linkedSop, templateOptions);
   const stackCheckViews = stackChecks.map((item) => {
     const status = stackCheckStatus(item, completedChecks, 'anonymous');
     return {
@@ -545,6 +565,7 @@ export default function OneLoopStudio() {
         actions,
         projectScaffold: selected?.insights?.project_scaffold,
         linkedSop: linkedSop || undefined,
+        templateOptions,
         videoPack: selected?.videoPack
           ? {
               videoId: selected.videoPack.videoId,

@@ -1,5 +1,9 @@
 import { renderDeployMarkdown, type LinkedSop } from '@/lib/linked-sop';
-import { officialTemplateFiles, pickOfficialTemplate } from '@/lib/official-templates';
+import {
+  officialTemplateFiles,
+  pickOfficialTemplate,
+  type PickOfficialTemplateOptions,
+} from '@/lib/official-templates';
 import type {
   VideoPackArchitecture,
   VideoPackArtifact,
@@ -140,9 +144,12 @@ export function buildScaffoldPackage(input: {
   linkedSop?: LinkedSop;
   /** Pack architecture / artifacts / stack when events[] is empty. */
   packFormation?: StudioPackExportFormation;
+  /** Align Export starter with Capability Pack generator family. */
+  templateOptions?: PickOfficialTemplateOptions;
 }): ScaffoldPackage {
   const name = safeProjectName(input.projectName || 'generated-project');
   const sop = input.linkedSop;
+  const templateOptions = input.templateOptions;
   const tasks = sop && sop.checklist.length > 0
     ? sop.checklist.map((item, i) => ({
         id: item.id || `TASK-${String(i + 1).padStart(3, '0')}`,
@@ -190,8 +197,8 @@ export function buildScaffoldPackage(input: {
     'tasks.json': JSON.stringify(tasks, null, 2) + '\n',
   };
 
-  const template = pickOfficialTemplate(sop);
-  const officialFiles = officialTemplateFiles(name, sop);
+  const template = pickOfficialTemplate(sop, templateOptions);
+  const officialFiles = officialTemplateFiles(name, sop, templateOptions);
   Object.assign(files, officialFiles);
   if (!template) {
     files['src/index.ts'] =
@@ -256,6 +263,7 @@ export function buildStudioShipPackage(input: {
   transcript?: AppBuilderTranscript | null;
   visualEvents?: AppBuilderVisualEvent[];
   sopSteps?: AppBuilderSopStep[];
+  templateOptions?: PickOfficialTemplateOptions;
 }): ScaffoldPackage {
   const scaffold = buildScaffoldPackage(input);
   if (!input.videoPack) {

@@ -76,6 +76,23 @@ describe('capability packs', () => {
     );
   });
 
+  it('does not activate x-api from casual Twitter / social outros', () => {
+    const outro = compileLinkedSop({
+      transcript: 'Thanks for watching. Follow me on Twitter and visit x.com for updates.',
+      segments: [
+        {
+          start: 90,
+          duration: 4,
+          text: 'Thanks for watching. Follow me on Twitter and visit x.com for updates.',
+        },
+      ],
+    });
+    expect(outro.entities.some((entity) => entity.name === 'X' || entity.name === 'XDK')).toBe(false);
+    const manifest = compileCapabilityPackManifest(outro);
+    expect(manifest.activated.map((pack) => pack.id)).toEqual(['core']);
+    expect(manifest.generatorFamily).toBeNull();
+  });
+
   it('force-adds optional packs via Add pack without inventing unknown ids', () => {
     const sop = compileLinkedSop({
       transcript: 'Plain talk.',

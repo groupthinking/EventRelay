@@ -167,6 +167,27 @@ describe('official templates', () => {
     });
     expect(pickOfficialTemplate(shopifyAndOpenAI)?.id).toBe('shopify-cli');
   });
+
+  it('prefers the XDK starter when preferredStack is x (Capability Pack generator family)', () => {
+    const sop = compileLinkedSop({
+      transcript: 'Post with the X API on Vercel.',
+      segments: [{ start: 1, duration: 2, text: 'Post with the X API on Vercel.' }],
+      packTools: [{ name: 'Vercel' }, { name: 'XDK' }],
+    });
+    expect(pickOfficialTemplate(sop)?.id).toBe('vercel-next');
+    expect(pickOfficialTemplate(sop, { preferredStack: 'x' })?.id).toBe('xdk');
+    expect(
+      pickOfficialTemplate(sop, { preferredStack: 'x', extraStacks: ['x'] })?.id,
+    ).toBe('xdk');
+    // Force-added x-api with no X tools still selects XDK via extraStacks.
+    const plain = compileLinkedSop({
+      transcript: 'Plain bagel talk.',
+      packTools: [],
+    });
+    expect(pickOfficialTemplate(plain, { preferredStack: 'x', extraStacks: ['x'] })?.id).toBe(
+      'xdk',
+    );
+  });
 });
 
 describe('deployHoldReason', () => {
