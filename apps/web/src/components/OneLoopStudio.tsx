@@ -16,11 +16,11 @@ import {
   stackCheckStatus,
   stackCheckStatusLabel,
   studioStackCheckView,
-  type PickOfficialTemplateOptions,
 } from '@/lib/official-templates';
 import {
   addCapabilityPack,
   compileCapabilityPackManifest,
+  templateSelectionFromManifest,
 } from '@/lib/capability-packs';
 import { clsx } from 'clsx';
 import Nav from '@/components/Nav';
@@ -204,16 +204,10 @@ export default function OneLoopStudio() {
     () => compileCapabilityPackManifest(linkedSop, forceAddedPackIds),
     [linkedSop, forceAddedPackIds],
   );
-  const templateOptions: PickOfficialTemplateOptions = useMemo(() => {
-    const preferredStack =
-      capabilityPackManifest.generatorFamily === 'xdk'
-        ? 'x'
-        : null;
-    return {
-      preferredStack,
-      extraStacks: capabilityPackManifest.activated.flatMap((pack) => pack.triggerStacks),
-    };
-  }, [capabilityPackManifest]);
+  const templateOptions = useMemo(
+    () => templateSelectionFromManifest(capabilityPackManifest),
+    [capabilityPackManifest],
+  );
 
   useEffect(() => {
     setForceAddedPackIds([]);

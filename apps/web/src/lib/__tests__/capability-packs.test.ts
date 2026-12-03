@@ -4,9 +4,10 @@ import {
   CAPABILITY_PACKS,
   compileCapabilityPackManifest,
   removeCapabilityPack,
+  templateSelectionFromManifest,
 } from '@/lib/capability-packs';
 import { compileLinkedSop } from '@/lib/linked-sop';
-import { deployHoldReason } from '@/lib/official-templates';
+import { deployHoldReason, pickOfficialTemplate } from '@/lib/official-templates';
 
 describe('capability packs', () => {
   it('always activates the core pack and never dumps every slash-command', () => {
@@ -144,5 +145,33 @@ describe('capability packs', () => {
       'cursor-sdk',
       'x-api',
     ]);
+  });
+
+  it('does not let vercel-runtime github triggers steal Shopify Export starters', () => {
+    const sop = compileLinkedSop({
+      transcript: 'Use the Shopify CLI and push with GitHub.',
+      segments: [{ start: 2, duration: 3, text: 'Use the Shopify CLI and push with GitHub.' }],
+      packTools: [{ name: 'Shopify CLI' }, { name: 'GitHub' }],
+    });
+    const manifest = compileCapabilityPackManifest(sop);
+    // GitHub activates vercel-runtime, but Export must still pick Shopify.
+    expect(manifest.activated.map((pack) => pack.id)).toEqual(
+      expect.arrayContaining(['shopify', 'vercel-runtime']),
+    );
+    const options = templateSelectionFromManifest(manifest);
+    expect(options.extraStacks).toEqual([]);
+    expect(pickOfficialTemplate(sop, options)?.id).toBe('shopify-cli');
+  });
+
+  it('seeds starter stacks only for force-added packs', () => {
+    const sop = compileLinkedSop({
+      transcript: 'Plain bagel talk.',
+      packTools: [],
+    });
+    const forced = compileCapabilityPackManifest(sop, addCapabilityPack([], 'x-api'));
+    const options = templateSelectionFromManifest(forced);
+    expect(options.preferredStack).toBe('x');
+    expect(options.extraStacks).toEqual(['x']);
+    expect(pickOfficialTemplate(sop, options)?.id).toBe('xdk');
   });
 });

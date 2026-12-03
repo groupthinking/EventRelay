@@ -286,6 +286,30 @@ export function compileCapabilityPackManifest(
   };
 }
 
+/**
+ * Map a Capability Pack manifest to official-template pick options.
+ *
+ * Prefer the XDK starter when that generator family wins. Only seed
+ * `extraStacks` for *force-added* packs (Add pack), and only their primary
+ * starter stack — never every alternate trigger (e.g. `github` on
+ * `vercel-runtime`), which would steal Shopify/other exports.
+ */
+export function templateSelectionFromManifest(manifest: CapabilityPackManifest): {
+  preferredStack: string | null;
+  extraStacks: string[];
+} {
+  const preferredStack = manifest.generatorFamily === 'xdk' ? 'x' : null;
+  const forced = new Set(manifest.forceAddedIds);
+  const extraStacks = new Set<string>();
+  for (const pack of manifest.activated) {
+    if (!forced.has(pack.id)) continue;
+    if (pack.generatorFamily === 'xdk') extraStacks.add('x');
+    else if (pack.id === 'vercel-runtime') extraStacks.add('vercel');
+    else if (pack.id === 'shopify') extraStacks.add('shopify');
+  }
+  return { preferredStack, extraStacks: [...extraStacks].sort() };
+}
+
 export function addCapabilityPack(
   forceAddedIds: Iterable<string>,
   packId: string,
