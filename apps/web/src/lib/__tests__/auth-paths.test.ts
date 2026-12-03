@@ -213,6 +213,10 @@ describe('AI route classification (rate-limit budget)', () => {
   });
 
   it('meters durable pack POST as AI work and leaves identity reads general', () => {
+    expect(isPublicApiPath('/api/mcp')).toBe(true);
+    expect(needsAuthentication('/api/mcp')).toBe(false);
+    expect(isAiRoute('/api/mcp', 'POST')).toBe(true);
+    expect(isAiRoute('/api/mcp', 'GET')).toBe(false);
     expect(isAiRoute('/api/video/pack', 'POST')).toBe(true);
     expect(isAiRoute('/api/video/pack', 'GET')).toBe(false);
     expect(isAiRoute('/api/video/pack', 'HEAD')).toBe(false);
