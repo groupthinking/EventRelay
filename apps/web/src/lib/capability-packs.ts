@@ -180,42 +180,53 @@ function normalizeName(value: string): string {
   return value.trim().toLowerCase();
 }
 
-function stacksFromSop(sop: LinkedSop | null | undefined): Set<string> {
-  const stacks = new Set<string>();
-  for (const item of sop?.checklist || []) {
-    if (item.source === 'stack' && item.stack) stacks.add(item.stack);
-  }
-  for (const entity of sop?.entities || []) {
-    const entry = OFFICIAL_CATALOG.find((item) => item.name === entity.name);
-    if (entry?.stack) stacks.add(entry.stack);
-  }
-  return stacks;
+/** Space and hyphen forms so pack-tool stack ids (`cursor-sdk`) match entity triggers (`cursor sdk`). */
+function addSignal(signals: Set<string>, value: string): void {
+  const normalized = normalizeName(value);
+  if (!normalized) return;
+  signals.add(normalized);
+  signals.add(normalized.replace(/\s+/g, '-'));
+  signals.add(normalized.replace(/-/g, ' '));
 }
 
-function entityNamesFromSop(sop: LinkedSop | null | undefined): Set<string> {
-  const names = new Set<string>();
+/**
+ * Match surface for packs: Linked SOP entities/aliases plus tool-derived
+ * checklist stack ids (Playwright → `playwright`, Cursor SDK → `cursor-sdk`).
+ */
+function matchSignalsFromSop(sop: LinkedSop | null | undefined): Set<string> {
+  const signals = new Set<string>();
   for (const entity of sop?.entities || []) {
-    names.add(normalizeName(entity.name));
+    addSignal(signals, entity.name);
     const entry = OFFICIAL_CATALOG.find((item) => item.name === entity.name);
     if (entry) {
-      names.add(normalizeName(entry.name));
-      for (const alias of entry.aliases) names.add(normalizeName(alias));
+      addSignal(signals, entry.name);
+      for (const alias of entry.aliases) addSignal(signals, alias);
+      if (entry.stack) addSignal(signals, entry.stack);
     }
   }
-  return names;
+  for (const item of sop?.checklist || []) {
+    if (item.source !== 'stack') continue;
+    if (item.stack) addSignal(signals, item.stack);
+  }
+  return signals;
 }
 
-function packMatches(
-  pack: CapabilityPack,
-  stacks: Set<string>,
-  entities: Set<string>,
-): boolean {
+function packMatches(pack: CapabilityPack, signals: Set<string>): boolean {
   if (pack.alwaysOn) return true;
   for (const stack of pack.triggerStacks) {
-    if (stacks.has(stack)) return true;
+    if (signals.has(normalizeName(stack)) || signals.has(normalizeName(stack).replace(/\s+/g, '-'))) {
+      return true;
+    }
   }
   for (const trigger of pack.triggerEntities) {
-    if (entities.has(normalizeName(trigger))) return true;
+    const normalized = normalizeName(trigger);
+    if (
+      signals.has(normalized) ||
+      signals.has(normalized.replace(/\s+/g, '-')) ||
+      signals.has(normalized.replace(/-/g, ' '))
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -242,8 +253,7 @@ export function compileCapabilityPackManifest(
   sop: LinkedSop | null | undefined,
   forceAddedIds: Iterable<string> = [],
 ): CapabilityPackManifest {
-  const stacks = stacksFromSop(sop);
-  const entities = entityNamesFromSop(sop);
+  const signals = matchSignalsFromSop(sop);
   const forced = new Set(
     [...forceAddedIds]
       .map((id) => id.trim())
@@ -254,7 +264,7 @@ export function compileCapabilityPackManifest(
   const available: CapabilityPack[] = [];
 
   for (const pack of CAPABILITY_PACKS) {
-    const matched = packMatches(pack, stacks, entities) || forced.has(pack.id);
+    const matched = packMatches(pack, signals) || forced.has(pack.id);
     if (matched) {
       activated.push(pack);
     } else if (!pack.alwaysOn) {

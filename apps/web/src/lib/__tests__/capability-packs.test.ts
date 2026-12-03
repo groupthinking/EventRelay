@@ -38,6 +38,22 @@ describe('capability packs', () => {
     ).toMatch(/held/i);
   });
 
+  it('activates packs from tool-derived SOP stack ids (Playwright, Cursor SDK, Agent SDK)', () => {
+    const sop = compileLinkedSop({
+      transcript: 'Grounded tools only.',
+      packTools: [{ name: 'Playwright' }, { name: 'Cursor SDK' }, { name: 'Agent SDK' }],
+    });
+    const stackIds = sop.checklist.filter((item) => item.source === 'stack').map((item) => item.stack);
+    expect(stackIds).toEqual(expect.arrayContaining(['playwright', 'cursor-sdk', 'agent-sdk']));
+
+    const manifest = compileCapabilityPackManifest(sop);
+    expect(manifest.activated.map((pack) => pack.id)).toEqual(
+      expect.arrayContaining(['core', 'browser-ce', 'cursor-sdk', 'agent-sdk']),
+    );
+    // Agent SDK outranks Cursor SDK in generator preference.
+    expect(manifest.generatorFamily).toBe('agent-sdk');
+  });
+
   it('activates x-api / XDK only when X stack entities are present', () => {
     const withoutX = compileLinkedSop({
       transcript: 'Ship on Vercel with Next.js.',
