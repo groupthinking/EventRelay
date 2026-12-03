@@ -30,7 +30,7 @@ const FAQ: readonly FaqItem[] = [
   {
     question: 'Does the API need a key?',
     answer:
-      'The Video Pack endpoints do not take an API key. A video that has already been extracted returns from cache. A new extraction is subject to a daily capacity quota and can return HTTP 429.',
+      'The Video Pack endpoints do not take an API key. A video that has already been extracted returns from cache. A new extraction is subject to quotas: HTTP 402 means the free limit was reached (sign in or upgrade), and HTTP 429 means a daily limit or the global daily capacity was reached.',
   },
   {
     question: 'Is this the same as uvai.dev?',
@@ -102,8 +102,8 @@ curl -s "https://uvai.io/api/video/pack?video_id=auJzb1D-fag"`}</code>
             <code>action_items</code> (<code>ACT-xx</code>), <code>requirements</code> (
             <code>REQ-xx</code>), <code>chapters</code>, <code>keyframes</code>,{' '}
             <code>transcript</code>, <code>grounded_spec</code> (with acceptance criteria and
-            unresolved items) and <code>provenance</code>. A new extraction can return 429 when the
-            daily capacity is used up. The full endpoint list is in the{' '}
+            unresolved items) and <code>provenance</code>. A new extraction can return 402 (free limit
+            reached) or 429 (daily limit or capacity reached). The full endpoint list is in the{' '}
             <Link className={LINK_CLASS} href="/docs/api">API reference</Link>.
           </p>
         </section>
