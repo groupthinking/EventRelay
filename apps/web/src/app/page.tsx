@@ -22,6 +22,7 @@ import {
   workflowProPriceLabel,
 } from '@/lib/billing/checkout-config';
 import { customBadge } from '@/flags';
+import ProductJsonLd from '@/components/ProductJsonLd';
 
 export const metadata: Metadata = {
   title: 'UVAI — YouTube videos to bound tasks',
@@ -142,6 +143,7 @@ export default async function HomePage() {
 
   return (
     <main className="min-h-screen overflow-x-clip" style={{ background: 'var(--uvai-bg)' }}>
+      <ProductJsonLd />
       <Nav />
 
       <section aria-labelledby="home-heading" className="template-home home-shipper px-4 sm:px-6 lg:px-10 pb-12 pt-4 sm:pt-6">

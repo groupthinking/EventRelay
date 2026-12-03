@@ -1,0 +1,31 @@
+# UVAI
+
+> UVAI (Universal Video Action Intelligence) turns a public YouTube URL into a hashed Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks. You review the pack in the Studio workbench and export the tasks as JSON; on the Workflow Pro plan you can also confirm dispatch of tasks to backend agents. UVAI is open source (MIT); the code lives at https://github.com/groupthinking/EventRelay.
+
+This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-variation tool listed at uvai.app, and it is unrelated to uvai.dev (an AI API gateway).
+
+## Product
+
+- [Home](https://uvai.io/): paste a YouTube URL to start a Video Pack run
+- [Studio](https://uvai.io/studio): inspect the transcript, chapters, keyframes, tasks and proposed checks; export tasks
+- [Pricing](https://uvai.io/pricing): Core plan (no price listed on the page); Workflow Pro is $39/month or $390/year; or self-host the MIT source. Stripe Checkout shows the exact amount before payment.
+
+## API (for developers and coding agents)
+
+- [API reference](https://uvai.io/docs/api)
+- `POST https://uvai.io/api/video/pack` with `{"url": "https://www.youtube.com/watch?v=VIDEO_ID"}` starts a Video Pack. A new extraction is subject to a daily capacity quota and can return HTTP 429; an already-extracted pack is returned from cache.
+- `GET https://uvai.io/api/video/pack?video_id=VIDEO_ID` polls a pack: HTTP 202 while processing, HTTP 200 with the pack when ready
+- `GET https://uvai.io/api` returns the service descriptor (name, version, status)
+- Example: `GET https://uvai.io/api/video/pack?video_id=auJzb1D-fag` returns a cached sample pack
+
+## Limits
+
+- Works with public YouTube videos. Transcript quality varies by source.
+- Checks are proposed and stay unrun until they are run; a task is not verified just because it was exported.
+- Exporting a workspace does not prove that the app shown in the video was recreated, installed, tested, or deployed.
+
+## Source and contact
+
+- [GitHub: groupthinking/EventRelay](https://github.com/groupthinking/EventRelay) (MIT). EventRelay is the repository name; the product is UVAI.
+- [AGENTS.md](https://github.com/groupthinking/EventRelay/blob/main/AGENTS.md): product facts for coding agents
+- X: [@groupthinking](https://x.com/groupthinking)
