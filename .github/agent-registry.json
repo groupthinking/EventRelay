@@ -1,0 +1,14 @@
+{
+  "_comment": "Each agent/bot declares what it owns so others skip it. Update when adding an automation.",
+  "agents": [
+    {"name": "copilot-swe-agent", "owns": ["issue-to-PR implementation when assigned"]},
+    {"name": "openai-code-agent", "owns": ["PRs it opens on its own branches"]},
+    {"name": "dependabot", "owns": ["dependency update PRs", "dependabot-auto-merge.yml"]},
+    {"name": "coderabbit", "owns": ["PR review comments (.coderabbit.yaml)"]},
+    {"name": "repo-assist", "owns": ["repo-assist.lock.yml"]},
+    {"name": "pr-iteration-loop", "owns": ["pr-iteration-loop.lock.yml"]},
+    {"name": "canonical-pr-remediator", "owns": ["canonical-pr-remediator.lock.yml"]},
+    {"name": "focused-coverage-controller", "owns": ["focused-coverage-controller.lock.yml"]},
+    {"name": "issue-triage", "owns": ["issue-triage.yml", "auto-label.yml", "auto-assign.yml"]}
+  ]
+}

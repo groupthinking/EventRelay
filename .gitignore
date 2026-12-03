@@ -240,3 +240,5 @@ data/audit/*.jsonl
 
 # Runtime Video Pack identity store (hashed v0 records)
 /storage/video_packs/
+
+.agent-inventory.md
