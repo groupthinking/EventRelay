@@ -20,7 +20,7 @@ jobs:
       group: agent-claim-guard-${{ github.event.pull_request.number }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Registry covers automated workflows
         run: python scripts/ci/check_agent_registry.py
