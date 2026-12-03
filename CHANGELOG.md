@@ -11,6 +11,7 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Bound the PR iteration loop's workflow-run scan to the last seven days. Related: #2751.
 - Site shell collapse leftovers are gone: the `liveStudio` and `projectWorkspace` flags, the unused `Video.taskEdits` field, and the orphan live-studio helpers and home CSS. `customBadge` stays. Related: #2328.
 - Studio Act review-action leftovers are gone: Tasks & Tools review cards, `studioActionCard`, and the `actionsFromStudioRun` `workflowActions` input. Pack `action_items` still render as Next actions. Related: #2328.
 - Studio dead-code triage (Cut 6): **delete** PackWorkbench / Act UI leftovers / orphaned GitHub PR opener client. Architecture, artifacts, and stack stay on Cut 4 IA (Code & Spec / Tasks & Tools). Do not restore as a parallel first-class shell. Fixture `auJzb1D-fag`. Related: #2880.
