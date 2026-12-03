@@ -100,6 +100,15 @@ uvai.io distribution-ready **and** 50 distinct videos with real Video Packs. The
 - No secrets in git. No mock/hardcoded data from production AI paths.
 - EventRelay code under `src/`, `mcp-servers/`, and related paths is the **internal runtime**. Do not rebrand it publicly as EventRelay.
 
+## Engineering rules (all agents)
+
+- Stack: Next.js 16 App Router (`apps/web`) + Python FastAPI (`src/`). Frontend on Vercel; backend on Cloud Run/Railway.
+- Critical path — always flag issues: `apps/web/src/app/api/video/pack/route.ts` + `apps/web/src/lib/video-pack.ts` (Video Pack pipeline; legacy `/api/pipeline` SSE routes were retired in #2322).
+- AI Gateway: env `AI_GATEWAY_API_KEY`. `/api/video/generate` was removed; do not recreate it as a Veo route.
+- TypeScript strict: no implicit `any` or unsafe assertions; every `fetch()` uses `AbortSignal.timeout()`; SSE streams call `controller.close()` in `finally`.
+- Never: return mock data from production AI paths, use a bare `catch` without logging, or commit secrets.
+- Agent coordination: read `.agent-inventory.md` (from `copilot-setup-steps.yml`) before starting. Do not duplicate an open bot PR, an `agent:claimed` issue, or a workflow owned in `.github/agent-registry.json`. Cloud agents have read-only GitHub access; a maintainer must apply `agent:claimed` and post `<!-- agent-claim: LOGIN -->`, then confirm the claim before the agent starts. Register automations in `.github/agent-registry.json`.
+
 ## Nightly audit (Jules)
 
 When running the nightly first-principles audit (status &gt; 400 or latency &gt; 200ms): analyze origin, remediate atomically, add a preventative guard. Prefer hosted runtime logs and CI evidence over local stub auditors.

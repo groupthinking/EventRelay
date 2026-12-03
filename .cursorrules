@@ -1,27 +1,5 @@
 # EventRelay Cursor Rules
 
-## Project overview
-Monorepo: Next.js 16 App Router (apps/web) + Python FastAPI backend (src/).
-Deployed on Vercel (frontend) and Cloud Run/Railway (backend).
-AI pipeline: SSE streaming, CloudEvents, Ray Serve, MCP tools.
+Read [AGENTS.md](AGENTS.md) first. It is the single source of truth for locked product facts, scope, and engineering rules (stack, critical paths, AI Gateway, TypeScript rules, never-do list). Do not duplicate rules here.
 
-## Critical paths — always flag issues here
-- apps/web/src/app/api/video/pack/route.ts + apps/web/src/lib/video-pack.ts — Video Pack pipeline (the legacy /api/pipeline SSE routes were retired in #2322)
-
-## Vercel documentation
-Full LLM context: https://vercel.com/docs/llms-full.txt
-
-## AI Gateway
-- Video Pack extraction: apps/web/src/app/api/video/pack/route.ts (Gemini 3.8 Flash)
-- Env var: AI_GATEWAY_API_KEY
-- `/api/video/generate` was removed; do not recreate it as a Veo route
-
-## TypeScript rules
-- strict mode is ON — no implicit any, no unsafe assertions
-- All fetch() calls must have AbortSignal.timeout()
-- SSE streams must always call controller.close() in finally block
-
-## Never do
-- Return mock/hardcoded data from production AI SDK methods
-- Use bare catch without logging
-- Commit secrets or API keys
+Vercel documentation (full LLM context): https://vercel.com/docs/llms-full.txt
