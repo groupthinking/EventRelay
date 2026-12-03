@@ -107,7 +107,7 @@ uvai.io distribution-ready **and** 50 distinct videos with real Video Packs. The
 - AI Gateway: env `AI_GATEWAY_API_KEY`. `/api/video/generate` was removed; do not recreate it as a Veo route.
 - TypeScript strict: no implicit `any` or unsafe assertions; every `fetch()` uses `AbortSignal.timeout()`; SSE streams call `controller.close()` in `finally`.
 - Never: return mock data from production AI paths, use a bare `catch` without logging, or commit secrets.
-- Agent coordination: read `.agent-inventory.md` (from `copilot-setup-steps.yml`) before starting. Do not duplicate an open bot PR, an `agent:claimed` issue, or a workflow owned in `.github/agent-registry.json`. A maintainer claims an issue before assignment with the `agent:claimed` label and an issue comment `<!-- agent-claim: LOGIN -->`. Leave that write to the maintainer: the default Copilot cloud-agent GitHub MCP token is read-only, `copilot-setup-steps.yml`'s `GH_TOKEN` exists only in the inventory step, and raising that job's permissions does not authorize the later agent session. Register new automations in `.github/agent-registry.json`.
+- Agent coordination: read `.agent-inventory.md` (from `copilot-setup-steps.yml`) before starting. Do not duplicate an open bot PR, an `agent:claimed` issue, or a workflow owned in `.github/agent-registry.json`. Cloud agents have read-only GitHub access; a maintainer must apply `agent:claimed` and post `<!-- agent-claim: LOGIN -->`, then confirm the claim before the agent starts. Register automations in `.github/agent-registry.json`.
 
 ## Nightly audit (Jules)
 
