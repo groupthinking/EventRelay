@@ -55,3 +55,6 @@ To prevent infinite autonomous loops and runaway token/compute expenses:
 ## 4. Verification & Operational Directives
 - **Verification Rule**: No `SAME_AS` equivalence asserted without primary documentation, verified status, and $\ge 0.950$ confidence.
 - **State Persistence**: Durable receipts must record exact mutations, inputs, decisions, blockers, and next actions.
+
+## 5. Related flowchart
+- Video-to-code **multipass** agent graph (replaces linear CapabilityRouter sketch): [VIDEO_TO_CODE_MULTIPASS.md](./VIDEO_TO_CODE_MULTIPASS.md).

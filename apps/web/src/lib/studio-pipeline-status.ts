@@ -202,7 +202,7 @@ export function studioEventsEmptyMessage(input: {
   const packReady =
     input.hasArchitecture || input.artifactCount > 0 || input.toolCount > 0;
   if (packReady) {
-    return 'This pack has no extracted events. Architecture, artifacts, and stack from the video are below — export them from this page.';
+    return 'This pack has no extracted events. Architecture and artifacts stay on Code & Spec; stack and tools stay on Tasks & Tools — export them from this page.';
   }
   if (input.hasTranscript) {
     return 'This run has no extracted events. Transcript and pack identity stay on this page.';
@@ -261,33 +261,11 @@ export function studioPackExtractedEvents(pack: unknown): ExtractedEvent[] {
   return events;
 }
 
-export function studioPackExtractedEventCount(pack: unknown): number {
-  return studioPackExtractedEvents(pack).length;
-}
-
-export function studioDisplayEvents(input: {
-  pack?: unknown;
-  videoEvents?: ExtractedEvent[] | null;
-}): ExtractedEvent[] {
-  void input.videoEvents;
-  return studioPackExtractedEvents(input.pack);
-}
-
 export function studioExportProRequiredToast(): { tone: 'error'; text: string } {
   return {
     tone: 'error',
     text: 'Workspace ZIP exports require Pro. Stay on this page — open Pricing to subscribe, then export again.',
   };
-}
-
-export function studioPromotePackWorkbench(input: {
-  eventCount: number;
-  hasArchitecture: boolean;
-  artifactCount: number;
-  toolCount: number;
-}): boolean {
-  if (input.eventCount > 0) return false;
-  return input.hasArchitecture || input.artifactCount > 0 || input.toolCount > 0;
 }
 
 export function studioCanExport(input: {
@@ -711,44 +689,6 @@ export function studioProposedToolCard(tool: {
     title,
     statusLabel: 'Proposed',
     detail: evidence ? `${evidence} ${named}` : named,
-  };
-}
-
-export function studioActionCard(action: {
-  tool: string;
-  status: string;
-  result?: string;
-}): {
-  title: string;
-  statusLabel: string;
-  detail: string;
-  kind: 'review' | 'tool';
-} {
-  const isReviewMarker = action.tool === 'review_action';
-  const needsReview = isReviewMarker || action.status === 'pending' || action.status === 'proposed';
-  const statusLabel =
-    action.status === 'proposed' || action.status === 'pending'
-      ? 'Needs review'
-      : action.status === 'completed'
-        ? 'Done'
-        : action.status === 'failed'
-          ? 'Failed'
-          : action.status;
-  const title = isReviewMarker
-    ? 'Review this result'
-    : action.tool
-        .split('_')
-        .filter(Boolean)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(' ');
-  const detail =
-    action.result?.trim() ||
-    (isReviewMarker ? 'Open the evidence on this page before you act.' : 'No detail from this tool.');
-  return {
-    title,
-    statusLabel,
-    detail,
-    kind: needsReview ? 'review' : 'tool',
   };
 }
 

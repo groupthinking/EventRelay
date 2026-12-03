@@ -66,7 +66,7 @@ beforeEach(() => {
     play: vi.fn(),
     pause: vi.fn(),
   }));
-  vi.spyOn(useDashboardStore.persist, 'rehydrate').mockImplementation(() => undefined);
+  vi.spyOn(useDashboardStore.persist, 'rehydrate').mockImplementation(() => Promise.resolve());
   useDashboardStore.setState({ videos: [baseVideo], selectedVideoId: baseVideo.id });
 });
 
@@ -158,8 +158,9 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.queryByText(/did not load/i)).toBeNull();
 
     cleanup();
-    render(<OneLoopStudio layout="live" />);
-    expect(screen.getByTestId('live-studio')).toBeTruthy();
+    render(<OneLoopStudio />);
+    expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
+    expect(screen.queryByTestId('live-studio')).toBeNull();
     expect(screen.getByTestId('studio-player')).toBeTruthy();
     expect(screen.queryByTestId('studio-player-overlay')).toBeNull();
     expect(screen.queryByText(/did not load/i)).toBeNull();
@@ -236,7 +237,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(iframe.isConnected).toBe(true);
     expect(iframe.src).toContain('start=12');
 
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-transcript'));
+    fireEvent.click(screen.getByTestId('studio-activity-files'));
     fireEvent.click(screen.getByTestId('studio-transcript-seek-0'));
     expect(iframe.isConnected).toBe(true);
     expect(iframe.src).toContain('start=4');
@@ -377,8 +378,9 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-ide-chat-input')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-chat-send')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-output')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-tasks'));
-    expect(screen.getByTestId('pack-stack-tools').textContent).toMatch(/Workflow API/);
+    fireEvent.click(screen.getByTestId('studio-activity-tools'));
+    // Cut 6: PackWorkbench deleted; proposed tools live on Tasks & Tools IA.
+    expect(screen.getByTestId('studio-proposed-tool-card').textContent).toMatch(/Workflow API/);
     const ship = screen.getByTestId('studio-ide-ship') as HTMLButtonElement;
     expect(ship.disabled).toBe(false);
     expect(ship.textContent?.trim()).toBe('Ship this');
@@ -449,6 +451,65 @@ describe('OneLoopStudio IDE shell', () => {
     });
     expect(jumpBtn.disabled).toBe(true);
     fireEvent.click(jumpBtn);
+    expect(seekToMock).not.toHaveBeenCalled();
+  });
+
+  it('Cut 2: stage timeline seeks from chapter selection and stays selection-scoped', async () => {
+    const { loadSamplePack } = await import('@/lib/sample-pack');
+    const citation = loadSamplePack();
+    playerStateMock.mockImplementation(() => ({
+      containerRef: (() => undefined) as (node: HTMLDivElement | null) => void,
+      currentTime: 42,
+      duration: 600,
+      isPlaying: true,
+      ready: true,
+      failed: false,
+      seekTo: seekToMock,
+      play: vi.fn(),
+      pause: vi.fn(),
+    }));
+    useDashboardStore.setState({
+      videos: [
+        {
+          ...baseVideo,
+          videoPack: citation,
+        },
+      ],
+      selectedVideoId: baseVideo.id,
+    });
+
+    render(<OneLoopStudio />);
+    expect(screen.getByTestId('studio-pack-timeline')).toBeTruthy();
+    expect(screen.getByTestId('studio-timeline-chapter-0')).toBeTruthy();
+    expect(screen.getByTestId('studio-pack-timeline-playhead')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('studio-timeline-chapter-1'));
+    expect(seekToMock).toHaveBeenCalledWith(27);
+
+    seekToMock.mockReset();
+    // Mismatched URL player still reports a long duration — must not distort pack timeline.
+    playerStateMock.mockImplementation(() => ({
+      containerRef: (() => undefined) as (node: HTMLDivElement | null) => void,
+      currentTime: 180,
+      duration: 9999,
+      isPlaying: true,
+      ready: true,
+      failed: false,
+      seekTo: seekToMock,
+      play: vi.fn(),
+      pause: vi.fn(),
+    }));
+    fireEvent.change(screen.getByLabelText('YouTube URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=9PICEmtfpWU' },
+    });
+    const chapter = screen.getByTestId('studio-timeline-chapter-1') as HTMLButtonElement;
+    expect(chapter.disabled).toBe(true);
+    expect(screen.getByTestId('studio-pack-timeline').getAttribute('data-can-seek')).toBe('false');
+    expect(screen.queryByTestId('studio-pack-timeline-playhead')).toBeNull();
+    const spanText = screen.getByTestId('studio-pack-timeline-span').textContent ?? '';
+    expect(spanText).toMatch(/^8:0[01]$/);
+    expect(spanText).not.toContain('2:46');
+    fireEvent.click(chapter);
     expect(seekToMock).not.toHaveBeenCalled();
   });
 

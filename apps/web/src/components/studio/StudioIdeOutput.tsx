@@ -1,47 +1,37 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, Download, ExternalLink, Monitor, Play, Smartphone } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Check, Copy, Download, ExternalLink, Monitor, Play, Quote, Smartphone } from 'lucide-react';
 import type { Video } from '@/store/dashboard-types';
 import type { ExtractedEvent } from '@/lib/types';
-import { studioActionCard, studioDisplayEvents, studioProposedToolCard } from '@/lib/studio-pipeline-status';
+import type { StudioOutputSection } from '@/lib/studio-ia-modes';
+import { studioPackExtractedEvents, studioProposedToolCard } from '@/lib/studio-pipeline-status';
 import type { StudioStackCheckView } from '@/lib/official-templates';
 import { formatSeconds, parseTimestampToSeconds, parseTranscriptSegments } from '@/lib/timestamp';
-import { downloadMarkdownFile } from '@/lib/download-file';
+import { downloadMarkdownFile, downloadTextFile } from '@/lib/download-file';
+import { formatSrt, formatVtt, resolveCaptionSourceLabel } from '@/lib/transcript-export';
 import StudioBoundTasks from './StudioBoundTasks';
 
-export type StudioReviewActionInput = {
-  tool: string;
-  input?: Record<string, unknown>;
-  status: string;
-  result?: string;
+export type OutputSection = StudioOutputSection;
+
+const SECTION_LABELS: Record<OutputSection, string> = {
+  preview: 'Preview',
+  tasks: 'Tasks & Tools',
+  code: 'Code & Spec',
+  transcript: 'Transcript',
 };
-
-export type OutputSection = 'preview' | 'tasks' | 'code' | 'transcript';
-
-const SECTIONS: Array<{ id: OutputSection; label: string }> = [
-  { id: 'preview', label: 'Preview' },
-  { id: 'tasks', label: 'Tasks & Tools' },
-  { id: 'code', label: 'Code & Spec' },
-  { id: 'transcript', label: 'Transcript' },
-];
 
 export type StudioIdeOutputProps = {
   video: Video | undefined;
   specReview?: ReactNode;
   eventsEmptyMessage?: string;
   stackChecks?: StudioStackCheckView[];
-  reviewActions?: StudioReviewActionInput[];
-  packWorkbench?: ReactNode;
   previewVideoId?: string | null;
-  previewReady?: boolean;
-  onBuildLive?: () => void;
-  buildBusy?: boolean;
-  focusPreviewSignal?: number | string | null;
-  initialSection?: OutputSection;
+  /** Section driven solely by the Studio activity rail (no parallel tab nav). */
   activeSection?: OutputSection;
-  onSectionChange?: (section: OutputSection) => void;
   onSeek?: (seconds: number) => void;
+  /** Quote a transcript line into the chat composer (Quote-to-Chat). */
+  onQuoteToChat?: (text: string, timestampSec?: number) => void;
   /** Remaining-time copy while a transcript fetch is still running. */
   transcriptEta?: string | null;
   /** True when the fetch failed or has run long enough to retry. */
@@ -49,69 +39,25 @@ export type StudioIdeOutputProps = {
   onRetryTranscript?: () => void;
 };
 
-/**
- * Right-pane Deliverables workbench for UVAI Studio.
- * Organized into 4 plain-English single-row tabs:
- * - Preview: Live `/d/{videoId}` artifact in a Webflow-style Desktop (full width) | Mobile (390px) frame
- * - Tasks & Tools: Bound tasks, proposed actions, chapters, detected events, tools/stack, and key topics
- * - Code & Spec: Extracted code snippets, starter artifacts, G.A.T.E. spec, and verification checklist
- * - Transcript: Click-to-seek timestamped transcript and visual keyframes
- */
 export default function StudioIdeOutput({
   video,
   specReview,
   eventsEmptyMessage,
   stackChecks = [],
-  reviewActions = [],
-  packWorkbench,
   previewVideoId,
-  previewReady = false,
-  onBuildLive,
-  buildBusy = false,
-  focusPreviewSignal,
-  initialSection,
   activeSection,
-  onSectionChange,
   onSeek,
+  onQuoteToChat,
   transcriptEta = null,
   showTranscriptRetry = false,
   onRetryTranscript,
 }: StudioIdeOutputProps) {
-  const [internalActive, setInternalActive] = useState<OutputSection>(
-    initialSection ?? (previewReady ? 'preview' : 'tasks'),
-  );
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
-  const [reviewingAction, setReviewingAction] = useState<string | null>(null);
   const [copiedSnippet, setCopiedSnippet] = useState<string | null>(null);
-  const prevPreviewReadyRef = useRef(Boolean(previewReady));
+  const [transcriptQuery, setTranscriptQuery] = useState('');
+  const [copiedTranscript, setCopiedTranscript] = useState(false);
 
-  const active = activeSection ?? internalActive;
-
-  const selectSection = (next: OutputSection) => {
-    if (activeSection === undefined) {
-      setInternalActive(next);
-    }
-    onSectionChange?.(next);
-  };
-
-  useEffect(() => {
-    if (previewReady && !prevPreviewReadyRef.current) {
-      if (activeSection === undefined) {
-        setInternalActive('preview');
-      }
-      onSectionChange?.('preview');
-    }
-    prevPreviewReadyRef.current = Boolean(previewReady);
-  }, [previewReady, activeSection, onSectionChange]);
-
-  useEffect(() => {
-    if (focusPreviewSignal) {
-      if (activeSection === undefined) {
-        setInternalActive('preview');
-      }
-      onSectionChange?.('preview');
-    }
-  }, [focusPreviewSignal, activeSection, onSectionChange]);
+  const active = activeSection ?? 'tasks';
 
   const resolvedVideoId =
     previewVideoId?.trim() ||
@@ -120,10 +66,7 @@ export default function StudioIdeOutput({
     '';
 
   const pack = video?.videoPack?.pack;
-  const events: ExtractedEvent[] = studioDisplayEvents({
-    pack,
-    videoEvents: video?.events,
-  });
+  const events: ExtractedEvent[] = studioPackExtractedEvents(pack);
   const topics: string[] = video?.insights?.topics ?? [];
   const actionItems = pack?.action_items ?? [];
   const stackTools = pack?.stack?.tools ?? [];
@@ -142,9 +85,7 @@ export default function StudioIdeOutput({
   const toolNames: string[] = proposedTools.map((tool) => tool.name);
 
   const isProcessing = video?.status === 'processing' && !video?.videoPack;
-  const canRenderPreview = Boolean(
-    resolvedVideoId && !isProcessing && (previewReady || Boolean(video?.videoPack)),
-  );
+  const canRenderPreview = Boolean(resolvedVideoId && !isProcessing && Boolean(video?.videoPack));
 
   const packSegments = pack?.transcript?.segments ?? [];
   const parsedTranscript =
@@ -166,13 +107,37 @@ export default function StudioIdeOutput({
           }))
         : [];
 
+  const transcriptNeedle = transcriptQuery.trim().toLowerCase();
+  const visibleSegments = transcriptNeedle
+    ? seekableSegments.filter((seg) => seg.text.toLowerCase().includes(transcriptNeedle))
+    : seekableSegments;
+  const exportSegments = seekableSegments.map((seg, index) => {
+    const next = seekableSegments[index + 1];
+    const gap = next ? next.startSeconds - seg.startSeconds : 0;
+    return { text: seg.text, start: seg.startSeconds, ...(gap > 0 ? { duration: gap } : {}) };
+  });
+  const captionSource = resolveCaptionSourceLabel({
+    timedSegmentCount: seekableSegments.length,
+    hasTranscriptText: Boolean(video?.transcript?.trim() || pack?.transcript?.full_text?.trim()),
+  });
+  const transcriptFileBase = resolvedVideoId || 'uvai-transcript';
+  const copyTranscript = async () => {
+    const text = seekableSegments.length > 0 ? seekableSegments.map((seg) => seg.text).join('\n') : video?.transcript ?? '';
+    try {
+      if (text && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setCopiedTranscript(true);
+        window.setTimeout(() => setCopiedTranscript(false), 1800);
+      }
+    } catch {
+      // Clipboard blocked: leave the button state unchanged.
+    }
+  };
   const hasTasksExtras = Boolean(
-    reviewActions.length > 0 ||
-      actionItems.length > 0 ||
+    actionItems.length > 0 ||
       chapters.length > 0 ||
       events.length > 0 ||
       eventsEmptyMessage ||
-      packWorkbench ||
       toolNames.length > 0 ||
       linkedSop?.steps?.length ||
       topics.length > 0,
@@ -236,53 +201,12 @@ export default function StudioIdeOutput({
   return (
     <div data-testid="studio-ide-output" className="flex h-full min-h-0 flex-col bg-[var(--uvai-bg)]">
       <div className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--uvai-border-strong)] bg-[var(--uvai-surface)] px-1.5 py-1 sm:px-2 sm:py-1.5">
-        <div
-          role="tablist"
-          aria-label="Output sections"
-          data-testid="studio-ide-output-tablist"
-          className="flex min-w-0 flex-1 flex-nowrap items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        <p
+          data-testid="studio-ide-output-section-label"
+          className="min-w-0 flex-1 truncate px-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--uvai-ink-soft)]"
         >
-          {SECTIONS.map((s) => {
-            const isSelected = active === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                id={`studio-ide-output-tab-${s.id}`}
-                aria-selected={isSelected}
-                aria-controls={`studio-ide-output-panel-${s.id}`}
-                data-testid={`studio-ide-output-tab-${s.id}`}
-                onClick={() => selectSection(s.id)}
-                onKeyDown={(event) => {
-                  const idx = SECTIONS.findIndex((item) => item.id === s.id);
-                  const next =
-                    event.key === 'ArrowRight'
-                      ? SECTIONS[(idx + 1) % SECTIONS.length]
-                      : event.key === 'ArrowLeft'
-                        ? SECTIONS[(idx + SECTIONS.length - 1) % SECTIONS.length]
-                        : event.key === 'Home'
-                          ? SECTIONS[0]
-                          : event.key === 'End'
-                            ? SECTIONS[SECTIONS.length - 1]
-                            : null;
-                  if (next) {
-                    event.preventDefault();
-                    selectSection(next.id);
-                    document.getElementById(`studio-ide-output-tab-${next.id}`)?.focus();
-                  }
-                }}
-                className={`shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 text-[10.5px] font-medium transition-colors sm:px-2 sm:text-[11px] lg:px-2.5 lg:text-xs ${
-                  isSelected
-                    ? 'bg-[#146ef5] text-white'
-                    : 'bg-transparent text-[var(--uvai-ink-soft)] hover:bg-[var(--uvai-surface-warm)] hover:text-[var(--uvai-ink)]'
-                }`}
-              >
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
+          {SECTION_LABELS[active]}
+        </p>
         <button
           type="button"
           onClick={downloadMarkdownPack}
@@ -297,9 +221,8 @@ export default function StudioIdeOutput({
       </div>
 
       <div
-        role="tabpanel"
         id={`studio-ide-output-panel-${active}`}
-        aria-labelledby={`studio-ide-output-tab-${active}`}
+        data-testid={`studio-ide-output-panel-${active}`}
         className="min-h-0 flex-1 overflow-y-auto bg-[var(--uvai-bg)] p-3 sm:p-4"
       >
         {active === 'preview' && (
@@ -308,8 +231,8 @@ export default function StudioIdeOutput({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--uvai-border)] bg-[var(--uvai-surface)] px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="inline-flex shrink-0 items-center rounded-full border border-[#1E9A80]/45 bg-[#1E9A80]/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[#1E9A80]">
-                      {previewReady ? 'Live' : 'Preview'}
+                    <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-[var(--uvai-ink-soft)]">
+                      Hosted
                     </span>
                     <span className="hidden truncate font-mono text-xs text-[var(--uvai-ink-soft)] sm:inline">
                       /d/{resolvedVideoId}
@@ -353,19 +276,6 @@ export default function StudioIdeOutput({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5">
-                    {onBuildLive ? (
-                      <button
-                        type="button"
-                        data-testid="studio-ide-preview-verify"
-                        aria-label="Verify live preview"
-                        title={`Compile the stored Video Pack for ${resolvedVideoId}.`}
-                        disabled={buildBusy}
-                        onClick={() => onBuildLive()}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-2.5 py-1 text-xs font-medium text-[var(--uvai-ink-soft)] transition-colors hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:opacity-40"
-                      >
-                        {buildBusy ? 'Verifying…' : 'Verify live'}
-                      </button>
-                    ) : null}
                     <a
                       href={'/d/' + encodeURIComponent(resolvedVideoId)}
                       target="_blank"
@@ -373,7 +283,7 @@ export default function StudioIdeOutput({
                       data-testid="studio-ide-preview-open-tab"
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] px-2.5 py-1 text-xs font-medium text-[var(--uvai-ink)] transition-colors hover:border-[var(--uvai-accent)]"
                     >
-                      <span>Open full preview</span>
+                      <span>Open hosted pack</span>
                       <ExternalLink size={12} aria-hidden="true" />
                     </a>
                   </div>
@@ -396,7 +306,7 @@ export default function StudioIdeOutput({
                   >
                     <iframe
                       src={'/d/' + encodeURIComponent(resolvedVideoId)}
-                      title="Live web artifact preview"
+                      title="Hosted pack preview"
                       data-testid="studio-ide-preview-iframe"
                       className="h-full min-h-[320px] w-full flex-1 border-0 bg-white"
                     />
@@ -405,25 +315,14 @@ export default function StudioIdeOutput({
               </>
             ) : (
               <div className="uvai-card flex flex-col items-start gap-3 p-6">
-                <p className="uvai-section-label">Live preview</p>
+                <p className="uvai-section-label">Hosted pack preview</p>
                 <p className="text-sm font-medium text-[var(--uvai-ink)]">
                   {isProcessing
-                    ? `Extracting Video Pack for ${resolvedVideoId}. The live web artifact will load here automatically when ready.`
+                    ? `Extracting Video Pack for ${resolvedVideoId}. The hosted /d/ preview loads here when the pack is ready.`
                     : resolvedVideoId
-                      ? `Analyze ${resolvedVideoId} to generate its live web artifact at /d/${resolvedVideoId}.`
-                      : 'Analyze a YouTube video to generate and preview its interactive web artifact here.'}
+                      ? `Analyze ${resolvedVideoId} to open its hosted pack at /d/${resolvedVideoId}.`
+                      : 'Analyze a YouTube video to preview its hosted pack deliverable here.'}
                 </p>
-                {!isProcessing && resolvedVideoId && onBuildLive ? (
-                  <button
-                    type="button"
-                    data-testid="studio-ide-preview-build-cta"
-                    disabled={buildBusy}
-                    onClick={() => onBuildLive()}
-                    className="uvai-btn uvai-btn-primary"
-                  >
-                    {buildBusy ? 'Generating…' : 'Generate preview'}
-                  </button>
-                ) : null}
               </div>
             )}
           </div>
@@ -433,62 +332,10 @@ export default function StudioIdeOutput({
           <div data-testid="studio-ide-output-tasks" className="flex flex-col gap-4">
             {showBoundTasks ? <StudioBoundTasks key={video?.id ?? 'empty'} pack={pack} /> : null}
 
-            {(reviewActions.length > 0 || actionItems.length > 0) && (
+            {actionItems.length > 0 && (
               <section aria-label="Next actions" data-testid="studio-ide-output-actions" className="flex flex-col gap-3">
                 <p className="uvai-section-label px-1">Next actions</p>
                 <ul className="flex flex-col gap-3">
-                  {reviewActions.map((action, i) => {
-                    const card = studioActionCard(action);
-                    const actionKey = `${video?.id ?? 'none'}:${action.tool}:${i}`;
-                    return (
-                      <li
-                        key={`${action.tool}-${i}`}
-                        data-testid="studio-review-action-card"
-                        className="uvai-card border-l-4 !border-l-[#146ef5] p-4"
-                      >
-                        <div className="flex items-start gap-3">
-                          <span className="uvai-metric-icon mt-0.5 shrink-0">
-                            <ArrowIcon />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--uvai-accent-ink)]">
-                              {card.statusLabel}
-                            </p>
-                            <p className="mt-1 text-sm font-semibold text-[var(--uvai-ink)]">{card.title}</p>
-                            <p className="mt-1 text-xs leading-relaxed text-[var(--uvai-ink-soft)]">{card.detail}</p>
-                            {card.kind === 'review' ? (
-                              <button
-                                type="button"
-                                data-testid="studio-review-act-button"
-                                onClick={() => setReviewingAction(reviewingAction === actionKey ? null : actionKey)}
-                                aria-expanded={reviewingAction === actionKey}
-                                className="uvai-btn uvai-btn-primary mt-3"
-                              >
-                                {reviewingAction === actionKey ? 'Hide proposal' : 'Review proposal'}
-                              </button>
-                            ) : null}
-                            {reviewingAction === actionKey ? (
-                              <div
-                                data-testid="studio-proposal-detail"
-                                className="mt-3 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] p-3 text-xs text-[var(--uvai-ink-soft)]"
-                              >
-                                <p>Proposed tool: {action.tool}</p>
-                                <p>Status: {action.status}. No tool has been executed from this review.</p>
-                                {action.input ? (
-                                  <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-[var(--uvai-border)] bg-[var(--uvai-bg)] p-2 text-[var(--uvai-ink)]">
-                                    {JSON.stringify(action.input, null, 2)}
-                                  </pre>
-                                ) : (
-                                  <p>Proposal arguments are unavailable for this run.</p>
-                                )}
-                                <p>{card.detail}</p>
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
                   {actionItems.map((a, i) => (
                     <li key={a.id ?? i} className="uvai-card border-l-4 !border-l-[#146ef5] p-4">
                       <div className="flex items-start gap-3">
@@ -515,7 +362,7 @@ export default function StudioIdeOutput({
               </section>
             )}
 
-            {(events.length > 0 || eventsEmptyMessage || packWorkbench) && (
+            {(events.length > 0 || eventsEmptyMessage) && (
               <section aria-label="Detected events" className="flex flex-col gap-3" data-testid="studio-ide-output-events">
                 <p className="uvai-section-label px-1">Detected events</p>
                 {events.length === 0 ? (
@@ -556,7 +403,6 @@ export default function StudioIdeOutput({
                     })}
                   </ul>
                 )}
-                {packWorkbench}
               </section>
             )}
 
@@ -794,10 +640,80 @@ export default function StudioIdeOutput({
 
         {active === 'transcript' && (
           <div data-testid="studio-ide-output-transcript" className="flex flex-col gap-4">
+            {seekableSegments.length > 0 || video?.transcript?.trim() ? (
+              <div
+                data-testid="studio-transcript-toolbar"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span
+                  data-testid="studio-transcript-caption-source"
+                  className="rounded-full border border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 text-[11px] text-[var(--uvai-ink-soft)]"
+                >
+                  {captionSource}
+                </span>
+                {seekableSegments.length > 0 ? (
+                  <>
+                    <label htmlFor="studio-transcript-search" className="sr-only">
+                      Search transcript
+                    </label>
+                    <input
+                      id="studio-transcript-search"
+                      name="studioTranscriptSearch"
+                      type="search"
+                      autoComplete="off"
+                      placeholder="Search transcript"
+                      value={transcriptQuery}
+                      onChange={(event) => setTranscriptQuery(event.target.value)}
+                      className="uvai-input min-w-[10rem] flex-1 !py-1 !text-xs"
+                    />
+                    {transcriptNeedle ? (
+                      <span
+                        data-testid="studio-transcript-match-count"
+                        className="text-[11px] text-[var(--uvai-ink-faint)]"
+                        aria-live="polite"
+                      >
+                        {visibleSegments.length} of {seekableSegments.length}
+                      </span>
+                    ) : null}
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  data-testid="studio-transcript-copy"
+                  onClick={() => void copyTranscript()}
+                  className="uvai-btn !px-2.5 !py-1 !text-xs"
+                >
+                  {copiedTranscript ? 'Copied' : 'Copy'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="studio-transcript-download-srt"
+                  disabled={seekableSegments.length === 0}
+                  onClick={() => downloadTextFile(`${transcriptFileBase}.srt`, formatSrt(exportSegments), 'application/x-subrip;charset=utf-8')}
+                  className="uvai-btn !px-2.5 !py-1 !text-xs disabled:opacity-50"
+                >
+                  .srt
+                </button>
+                <button
+                  type="button"
+                  data-testid="studio-transcript-download-vtt"
+                  disabled={seekableSegments.length === 0}
+                  onClick={() => downloadTextFile(`${transcriptFileBase}.vtt`, formatVtt(exportSegments), 'text/vtt;charset=utf-8')}
+                  className="uvai-btn !px-2.5 !py-1 !text-xs disabled:opacity-50"
+                >
+                  .vtt
+                </button>
+              </div>
+            ) : null}
             <div data-testid="studio-transcript-body" className="uvai-card p-4">
               {seekableSegments.length > 0 ? (
+                visibleSegments.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-[var(--uvai-ink-faint)]">
+                    No transcript lines match this search.
+                  </p>
+                ) : (
                 <ol className="flex flex-col gap-2" aria-label="Timestamped transcript">
-                  {seekableSegments.map((seg) => (
+                  {visibleSegments.map((seg) => (
                     <li
                       key={seg.key}
                       className="flex items-start gap-3 rounded-md border border-transparent px-2 py-1.5 transition-colors hover:border-[var(--uvai-border)] hover:bg-[var(--uvai-surface-warm)]"
@@ -812,9 +728,23 @@ export default function StudioIdeOutput({
                       <span className="min-w-0 flex-1 text-xs leading-relaxed text-[var(--uvai-ink-soft)]">
                         {seg.text}
                       </span>
+                      {onQuoteToChat ? (
+                        <button
+                          type="button"
+                          data-testid={`studio-transcript-quote-${seg.idx}`}
+                          aria-label={`Quote transcript at ${formatSeconds(seg.startSeconds)}`}
+                          title="Quote in chat"
+                          onClick={() => onQuoteToChat(seg.text, seg.startSeconds)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded border border-[var(--uvai-border)] px-1.5 py-0.5 text-[11px] text-[var(--uvai-ink-soft)] hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)]"
+                        >
+                          <Quote size={10} aria-hidden="true" />
+                          <span>Quote</span>
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ol>
+                )
               ) : video?.transcript?.trim() ? (
                 <p className="whitespace-pre-wrap text-xs leading-relaxed text-[var(--uvai-ink-soft)]">
                   {video.transcript}

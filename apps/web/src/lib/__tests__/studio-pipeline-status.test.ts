@@ -5,7 +5,6 @@ import { verifyIdentityPack } from '@/lib/emit-video-pack';
 import { GOLDEN_IDENTITY_HASHES } from '@/lib/video-pack';
 import {
   STUDIO_PRODUCT_TAGLINE,
-  studioActionCard,
   studioCanExport,
   studioCanRetryTranscript,
   studioShipCta,
@@ -14,12 +13,11 @@ import {
   studioDeployEnabledHint,
   studioDeployOutcomeMessage,
   studioDeployReceiptForSelection,
-  studioDisplayEvents,
   studioEventsEmptyMessage,
   studioExportFilename,
   studioExportProRequiredToast,
   studioExportToastMessage,
-  studioPackExtractedEventCount,
+  studioPackExtractedEvents,
   studioHasDeployReceipt,
   studioVerifiedLiveUrl,
   studioInvalidHandoffMessage,
@@ -31,7 +29,6 @@ import {
   studioPasteOutcomeMessage,
   studioPlayerOverlay,
   studioPlayerPhase,
-  studioPromotePackWorkbench,
   studioRunQuality,
   studioStatusLabel,
   studioStatusMessage,
@@ -165,9 +162,13 @@ describe('studio-pipeline-status', () => {
     expect(formation.artifacts[0]?.path_hint).toBe('src/mcp_x402_gateway.ts');
 
     const studio = readFileSync(join(process.cwd(), 'src/components/OneLoopStudio.tsx'), 'utf8');
+    const output = readFileSync(join(process.cwd(), 'src/components/studio/StudioIdeOutput.tsx'), 'utf8');
     expect(studio).toContain('studioPackFormation');
-    expect(studio).toContain('data-testid="pack-architecture"');
-    expect(studio).toContain('data-testid="pack-artifacts"');
+    // Cut 6: architecture/artifacts render on Code & Spec, not PackWorkbench.
+    expect(output).toContain('data-testid="studio-pack-architecture"');
+    expect(output).toContain('data-testid="studio-pack-artifacts"');
+    expect(studio).not.toContain('data-testid="pack-architecture"');
+    expect(studio).not.toContain('data-testid="pack-artifacts"');
     expect(studio).toContain('packFormation.checks');
     expect(studio).not.toMatch(/router\.(push|replace)\(['"]\/dashboard/);
   });
@@ -234,13 +235,8 @@ describe('studio-pipeline-status', () => {
     expect(emptyWithPack.toLowerCase()).not.toContain('show up after run');
     expect(emptyWithPack.toLowerCase()).not.toContain('extracting');
     expect(emptyWithPack.toLowerCase()).toMatch(/no extracted events/);
-    expect(emptyWithPack.toLowerCase()).toMatch(/architecture|artifacts|stack/);
-    expect(studioPromotePackWorkbench({ eventCount: 0, hasArchitecture: true, artifactCount: 2, toolCount: 1 })).toBe(
-      true,
-    );
-    expect(studioPromotePackWorkbench({ eventCount: 3, hasArchitecture: true, artifactCount: 2, toolCount: 1 })).toBe(
-      false,
-    );
+    expect(emptyWithPack.toLowerCase()).toMatch(/code & spec|tasks & tools/);
+    expect(emptyWithPack.toLowerCase()).not.toContain('are below');
   });
 
   it('counts only pack events[] — not visual_elements or insight workflow cards', () => {
@@ -256,24 +252,12 @@ describe('studio-pipeline-status', () => {
         ],
       },
     };
-    const insightCards = [
-      {
-        id: 'evt_1',
-        type: 'insight' as const,
-        title: 'Five-Step AI Video Retainer Pipeline',
-      },
-      { id: 'evt_2', type: 'insight' as const, title: 'Cluey two-engineer architecture' },
-      { id: 'evt_3', type: 'insight' as const, title: 'creator affiliate network' },
-      { id: 'evt_4', type: 'insight' as const, title: 'Fable/safety' },
-    ];
-
-    expect(studioPackExtractedEventCount(pack)).toBe(0);
-    expect(studioDisplayEvents({ pack, videoEvents: insightCards })).toEqual([]);
+    expect(studioPackExtractedEvents(pack)).toEqual([]);
     expect(
       studioEventsEmptyMessage({
         busy: false,
         hasCompletedRun: true,
-        eventCount: studioDisplayEvents({ pack, videoEvents: insightCards }).length,
+        eventCount: studioPackExtractedEvents(pack).length,
         hasArchitecture: true,
         artifactCount: 1,
         toolCount: 1,
@@ -284,19 +268,15 @@ describe('studio-pipeline-status', () => {
       ...pack,
       events: [{ type: 'action', title: 'Clip signed', label: 'Clip signed', timestamp: 12 }],
     };
-    const shown = studioDisplayEvents({ pack: withEvents, videoEvents: insightCards });
+    const shown = studioPackExtractedEvents(withEvents);
     expect(shown).toHaveLength(1);
     expect(shown[0]?.title).toBe('Clip signed');
     expect(shown[0]?.type).not.toBe('insight');
-    expect(studioPackExtractedEventCount(withEvents)).toBe(1);
   });
 
   it('keeps pack events[] after verifyIdentityPack and still ignores insight cards', () => {
     const canon = 'jNQXAC9IVRw';
     const hash = GOLDEN_IDENTITY_HASHES[canon];
-    const insightCards = [
-      { id: 'evt_1', type: 'insight' as const, title: 'Five-Step AI Video Retainer Pipeline' },
-    ];
     const identity = {
       version: 'v0',
       id: `vp:v0:${canon}`,
@@ -311,7 +291,7 @@ describe('studio-pipeline-status', () => {
 
     const emptyCitation = verifyIdentityPack({ status: 'success', data: identity });
     expect(emptyCitation.pack.events).toBeUndefined();
-    expect(studioDisplayEvents({ pack: emptyCitation.pack, videoEvents: insightCards })).toEqual([]);
+    expect(studioPackExtractedEvents(emptyCitation.pack)).toEqual([]);
 
     const withEvents = verifyIdentityPack({
       status: 'success',
@@ -320,7 +300,7 @@ describe('studio-pipeline-status', () => {
         events: [{ id: 'evt-clip', type: 'action', title: 'Clip signed', timestamp: 12 }],
       },
     });
-    const shown = studioDisplayEvents({ pack: withEvents.pack, videoEvents: insightCards });
+    const shown = studioPackExtractedEvents(withEvents.pack);
     expect(shown).toHaveLength(1);
     expect(shown[0]?.title).toBe('Clip signed');
     expect(shown[0]?.type).not.toBe('insight');
@@ -468,8 +448,9 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('transcriptEta={transcriptWorking ? studioTranscriptEtaLabel(elapsed) : null}');
     expect(studio).toContain('showTranscriptRetry={showTranscriptRetry}');
     expect(studio).toContain('onRetryTranscript={() => void runAnalysis(url || selected?.url || \'\')}');
-    expect(output).toContain("data-testid={`studio-ide-output-tab-${s.id}`}");
-    expect(output).toContain("{ id: 'transcript', label: 'Transcript' }");
+    expect(output).toContain('studio-ide-output-section-label');
+    expect(output).toContain("transcript: 'Transcript'");
+    expect(output).not.toContain('studio-ide-output-tablist');
   });
 
   it('enables Ship this from pack exportability and ignores named-tool hold copy', () => {
@@ -497,9 +478,10 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('studioShipCta');
     expect(studio).toContain('data-testid="studio-ide-ship"');
     expect(studio).toContain('{shipCta.label}');
-    expect(studio).not.toContain('studio-deploy-button');
+    expect(studio).toContain('studio-deploy-button');
     expect(studio).not.toMatch(/disabled=\{Boolean\(holdReason\)\}/);
-    expect(studio).not.toMatch(/disabled=\{deployBusy \|\| !hasPayload \|\| Boolean\(holdReason\)\}/);
+    expect(studio).toMatch(/disabled=\{deployBusy \|\| !hasPayload \|\| Boolean\(holdReason\)\}/);
+    expect(studio).not.toMatch(/data-testid="studio-ide-ship"[\s\S]{0,180}disabled=\{[^}]*holdReason/);
   });
 
   it('does not claim Deploy completed without a verified live receipt', () => {
@@ -593,10 +575,18 @@ describe('studio-pipeline-status', () => {
     }
 
     const studio = readFileSync(join(process.cwd(), 'src/components/OneLoopStudio.tsx'), 'utf8');
-    // Deploy/preflight flow deleted per product direction (2026-10-07) — redevelopment pending.
-    // The Studio no longer contains a deploy call site.
-    expect(studio).not.toContain('const deploy = async');
-    expect(studio).not.toContain('studio-deploy-button');
+    expect(studio).toContain('const deploy = async');
+    expect(studio).toContain('studio-deploy-button');
+    expect(studio).toContain('StudioGateReceiptCard');
+    expect(studio).not.toContain('pollStudioDeploy');
+    expect(studio).not.toContain('studioGateLiveUrlForDecision');
+    const receiptCard = readFileSync(
+      join(process.cwd(), 'src/components/studio/StudioGateReceiptCard.tsx'),
+      'utf8',
+    );
+    expect(receiptCard).toContain('data-testid="studio-gate-receipt"');
+    expect(receiptCard).toContain('studioGateLiveUrlForDecision');
+    expect(receiptCard).toContain('studio-gate-live-url');
     const preflight = readFileSync(join(process.cwd(), 'src/app/api/workflows/studio-deploy/route.ts'), 'utf8');
     expect(preflight).toContain('status: 409');
     expect(preflight).not.toMatch(/\bstart\(/);
@@ -604,11 +594,10 @@ describe('studio-pipeline-status', () => {
     expect(asyncJob).toMatch(/STUDIO_ORIGIN_KICKOFF_NO_JOB_HOLD/);
     expect(asyncJob).toMatch(/AbortSignal\.timeout\(45_000\)/);
     expect(asyncJob).not.toMatch(/isGatewayTimeoutKickoff\(undefined, message\) \{\s*return STUDIO_ORIGIN_NO_HOSTNAME_HOLD/);
-    // Deploy/preflight flow deleted per product direction (2026-10-07) — redevelopment pending.
-    expect(studio).not.toContain('studioDeployButtonLabel');
+    expect(studio).toContain('studioDeployButtonLabel');
     expect(studio).not.toContain('studioDeployReceiptForSelection');
     expect(studio).not.toContain('setDeployReceiptUrl(null)');
-    expect(studio).not.toContain('setGateReceipt(null)');
+    expect(studio).toContain('setGateReceipt(null)');
     expect(studio).not.toContain('STUDIO_DEPLOY_ATTEMPT_STARTED_HOLD');
     expect(studio).not.toContain('Deploy attempt started. Waiting for a verified https live URL.');
     expect(studio).not.toContain('Deploy ${polled.runStatus');
@@ -644,32 +633,6 @@ describe('studio-pipeline-status', () => {
     expect(pricing).toContain('Workflow run history');
     expect(pricing).toContain('Proposed work from a Video Pack');
     expect(apiDocs).not.toMatch(/durable Studio analysis workflow/);
-  });
-
-  it('renders review_action as a card with status, title, and detail', () => {
-    const review = studioActionCard({
-      tool: 'review_action',
-      status: 'proposed',
-      result: 'Review evidence',
-    });
-    expect(review.kind).toBe('review');
-    expect(review.title).toMatch(/review this result/i);
-    expect(review.statusLabel).toBe('Needs review');
-    expect(review.detail).toBe('Review evidence');
-
-    const tool = studioActionCard({ tool: 'persist_insight', status: 'completed' });
-    expect(tool.kind).toBe('tool');
-    expect(tool.title).toMatch(/persist insight/i);
-    expect(tool.statusLabel).toBe('Done');
-    expect(tool.detail).toMatch(/no detail/i);
-
-    const studio = readFileSync(join(process.cwd(), 'src/components/OneLoopStudio.tsx'), 'utf8');
-    const output = readFileSync(join(process.cwd(), 'src/components/studio/StudioIdeOutput.tsx'), 'utf8');
-    expect(studio).toContain('studioActionCard');
-    expect(output).toContain('studioActionCard');
-    expect(output).toContain('data-testid="studio-review-action-card"');
-    // IDE: actions surface in the Tasks & Tools tab.
-    expect(output).toContain("{ id: 'tasks', label: 'Tasks & Tools' }");
   });
 
   it('returns a toast for export success and failure including filename', () => {
@@ -758,7 +721,9 @@ describe('studio-pipeline-status', () => {
     // IDE: empty state lives in the video pane; the shell replaces the workbench.
     expect(shell).toContain('data-testid="studio-ide-video-pane"');
     expect(studio).not.toContain('studioWorkbenchEmptyView');
-    expect(studio).toContain('data-testid="studio-build-live-failure"');
+    // Site shell collapse: Build-live failure strip retired; G.A.T.E. is the deploy story.
+    expect(studio).not.toContain('data-testid="studio-build-live-failure"');
+    expect(studio).toContain('studio-deploy-button');
     expect(studio).not.toContain('/d/{videoId}');
     expect(studio).not.toContain("{'{videoId}'}");
     expect(studio).not.toContain('studioTranscriptBody');
@@ -780,12 +745,12 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('studioEventsEmptyMessage');
     expect(studio).toContain('studioQueryFromSearchParams');
     expect(studio).toContain('studioCanExport');
-    // IDE: events live in the Tasks & Tools tab.
-    expect(output).toContain("{ id: 'tasks', label: 'Tasks & Tools' }");
+    // IDE: events live in the Tasks & Tools section (rail-driven).
+    expect(output).toContain("tasks: 'Tasks & Tools'");
     expect(studio).not.toMatch(/mapKeyframes|fakeEvents|invent.*events/i);
   });
 
-  it('rewires playflow B–G into the IDE (retry, Events≠INSIGHTs, stack skip, review cards)', () => {
+  it('rewires playflow B–G into the IDE (retry, Events≠INSIGHTs, stack skip)', () => {
     const studio = readFileSync(join(process.cwd(), 'src/components/OneLoopStudio.tsx'), 'utf8');
     const output = readFileSync(join(process.cwd(), 'src/components/studio/StudioIdeOutput.tsx'), 'utf8');
 
@@ -795,12 +760,16 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('showTranscriptRetry');
 
     // API events[] vs UI: consolidated into Tasks & Tools, never INSIGHTs.
-    expect(output).toContain("{ id: 'tasks', label: 'Tasks & Tools' }");
+    expect(output).toContain("tasks: 'Tasks & Tools'");
     expect(output).not.toMatch(/label:\s*['"]INSIGHT/i);
     expect(output).not.toMatch(/label:\s*['"]Insights['"]/);
     expect(output).toContain('eventsEmptyMessage');
     expect(studio).toMatch(/studioEventsEmptyMessage\(/);
-    expect(studio).toMatch(/<PackWorkbench/);
+    // Cut 6: PackWorkbench deleted — architecture/artifacts live on Code & Spec.
+    expect(studio).not.toMatch(/function PackWorkbench/);
+    expect(studio).not.toContain('pack-workbench');
+    expect(output).toContain('studio-pack-architecture');
+    expect(output).toContain('studio-pack-artifacts');
 
     // F — anonymous stack checks surface skip/unknown; Build live is not held.
     expect(output).toContain('stackChecks');
@@ -808,13 +777,8 @@ describe('studio-pipeline-status', () => {
     expect(studio).toMatch(/stackCheckStatusLabel\(/);
     expect(studio).toMatch(/stackCheckStatus\([^)]*'anonymous'/);
     expect(studio).not.toMatch(/!canAttemptBuildLive\s*\|\|\s*.*holdReason/);
-    expect(studio).not.toContain('studio-deploy-button');
-
-    // E — proposed actions render in the Intent tab.
-    expect(output).toContain('reviewActions');
-    expect(studio).toMatch(/studioActionCard\(/);
-    expect(output).toMatch(/Needs review|statusLabel/);
-    expect(output).toContain('studio-review-act-button');
+    expect(studio).toContain('studio-deploy-button');
+    expect(studio).not.toContain('studio-build-live-button');
   });
 
   it('selects a stored pack for the header without a Stored packs combobox click (#2244)', () => {

@@ -11,6 +11,19 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Site shell collapse leftovers are gone: the `liveStudio` and `projectWorkspace` flags, the unused `Video.taskEdits` field, and the orphan live-studio helpers and home CSS. `customBadge` stays. Related: #2328.
+- Studio Act review-action leftovers are gone: Tasks & Tools review cards, `studioActionCard`, and the `actionsFromStudioRun` `workflowActions` input. Pack `action_items` still render as Next actions. Related: #2328.
+- Studio dead-code triage (Cut 6): **delete** PackWorkbench / Act UI leftovers / orphaned GitHub PR opener client. Architecture, artifacts, and stack stay on Cut 4 IA (Code & Spec / Tasks & Tools). Do not restore as a parallel first-class shell. Fixture `auJzb1D-fag`. Related: #2880.
+- Studio deploy preflight no longer polls a run id. `POST /api/workflows/studio-deploy` returns a gate or an error, so the unreachable poll, the always-null receipt URL, and the unused live-claim helper are gone. The receipt card remains the only live-URL check. Related: #2328.
+- Studio Deploy unify (Cut 5): one G.A.T.E. preflight path + receipt card as primary outcome UI. PASS may show a verified https live URL; non-PASS never claims live. No deploy/billing/credentials policy change; fixture `auJzb1D-fag`. Related: #2872.
+- `/api/projects` lists the signed-in owner's projects. Unused visibility and text query filters are gone; the library still filters tabs and search on the client. Studio and projects share one private response helper. Related: #2328.
+- Studio IA rename keeps one activity type and one output-section union. The duplicate context-surface mapper, the test-only mode list, and the unused `initialSection` prop are gone. Related: #2328.
+- Studio IA rename (Cut 4): Agents/Tools/Files/Canvas/Code activity modes wire to existing chat + four deliverable tabs (Tasks & Tools / Transcript / Preview / Code & Spec). No persona grid; fixture `auJzb1D-fag`. Related: #2868.
+- Studio chat artifact stream uses the transcript stage the shell already computed. The unused `activeStage` prop, the orphaned `.studio-chat-timeline` rule, and the second stage derivation are gone. Related: #2328.
+- Studio Agents chat shows Cut 3 pack-forming artifact stream (skeletal → real extract stages → settled architecture/artifacts/stack preview). No mock pack content; fixture `auJzb1D-fag`. Related: #2862.
+- Studio event display reads pack `events[]` through one parser. The unused display count, sample-events wrapper, and lib task note are gone. Related: #2328.
+- Studio stage shell keeps one activity mode and derives the mobile pane from it. The second pane state, unused controlled props, and the `[hidden]` `!important` overrides are gone. Related: #2328.
+
 ### 2026-11-24: Long Video Packs use one agentic Gemini call
 
 Tracked by #2808.
@@ -20,6 +33,23 @@ Tracked by #2808.
 - A YouTube video of at least 300 seconds is extracted with one direct Gemini Interactions call on `gemini-3.8-flash`, `processing: "agentic"`, and `thinking_level: "high"`. The call sends no offsets and no fps. Shorter clips keep the static shard path.
 - A grounded citation on that call must stay inside `0..durationSeconds`. A citation past the duration is invalid (`out-of-range-citation`).
 - An empty response, invalid JSON, or an SDK rejection of agentic processing throws `VideoPackExtractError`. There is no static full-video fallback.
+
+### 2026-11-22: Obsolete unused-surface cleanup
+
+#### Removed
+
+- Fly deploy script and `FLY_API_TOKEN` setup/template refs
+- Broken `scripts/nightly_audit_agent.py` and its unit test
+- Empty `STAGE_RUNNERS` autonomous-video CI scripts, workflow, and unit tests
+- Unused `infrastructure/k8s/ray/**` manifests (kept `src/uvai/ml` library)
+- Deleted-backend verify/populate/load probes and `AUTOMATION_LAUNCHER.sh`
+
+#### Changed
+
+- Relocated `knowledge_base` to `src/agents/knowledge_base.py` and fixed the
+  `mcp_agent_network` import (no more `scripts/` on `sys.path`)
+- Retargeted `tests/e2e/pipeline.test.ts` so `/features` and `/dashboard`
+  assert permanent redirects to `/` and `/studio`
 
 ### 2026-11-22: Honest Studio Events and Pro export toast (apps/web)
 
@@ -43,6 +73,38 @@ Related: #2491. Does not close it. Dogfood video `pBsT6v-ciO8`. No G.A.T.E. No i
 - The Video Pack ZIP success toast sits above the sticky mobile dock and uses the page colors so the download confirmation stays visible.
 - Named pack tools, including SeaDance 2.5, Claude Fable 5, Character.ai, and Cluely Desktop, render as **Proposed** cards that say UVAI has not run them.
 - Studio content on a narrow screen keeps 72px of clearance above the sticky pane dock.
+
+### 2026-11-19: WebMCP preview permissions ([#2746](https://github.com/groupthinking/EventRelay/pull/2746))
+
+#### Fixed
+
+- Skip optional WebMCP tool registration when the browser's permissions policy
+  denies `tools`, and handle permission failures without unhandled rejections.
+- Handle in-flight registration cancellation during Studio effect cleanup while
+  preserving diagnostics for unexpected failures. Security headers are unchanged.
+
+#### Regression SOP
+
+- Run `npm --workspace=apps/web run test -- src/lib/__tests__/webmcp-studio-tools.test.ts`
+  for changes to WebMCP initialization (16 tests cover registration, denied or
+  unavailable APIs, audits, and cancellation).
+- Run the web app type check and ESLint on the changed TypeScript files.
+- Check `/studio` normally and with `Permissions-Policy: tools=()` enforced by a
+  local verification proxy. Confirm the sidebar toggles after hydration and no
+  uncaught errors appear. Preserve restrictions rather than enabling tools in
+  embedded previews; forward development WebSocket traffic through the proxy.
+
+### 2026-11-22: Grok Vercel MCP uses OAuth, not VERCEL_TOKEN (docs)
+
+#### Changed
+
+- `.grok/config.toml`: Vercel MCP stub is URL-only (`https://mcp.vercel.com`).
+  A static `Authorization: Bearer ${VERCEL_TOKEN}` header made Grok skip OAuth
+  and fail `mcp doctor vercel` with `invalid_token`. GitHub still uses
+  `Bearer ${GITHUB_TOKEN}`. First Vercel grant is stored in
+  `~/.grok/mcp_credentials.json`. (#2778)
+- `docs/vercel-ai-setup.md`: Vercel MCP is Streamable HTTP + OAuth 2.1;
+  `VERCEL_TOKEN` remains CLI/REST-only.
 
 ### 2026-11-22: Evidence-bound local video reconstruction
 
