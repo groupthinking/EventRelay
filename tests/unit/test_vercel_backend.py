@@ -198,6 +198,7 @@ def test_hosted_action_uses_supadata_native_when_proxy_is_absent(monkeypatch) ->
     monkeypatch.delenv("WEBSHARE_PROXY_USERNAME", raising=False)
     monkeypatch.delenv("WEBSHARE_PROXY_PASSWORD", raising=False)
     monkeypatch.delenv("WEBSHARE_PROXY_URL", raising=False)
+    monkeypatch.setenv("EVENTRELAY_API_KEY", "backend-key")
     monkeypatch.setenv("SUPADATA_API_KEY", "test-key")
     segments = [
         {
@@ -212,6 +213,7 @@ def test_hosted_action_uses_supadata_native_when_proxy_is_absent(monkeypatch) ->
     ):
         response = TestClient(backend.app).post(
             "/api/v1/transcript-action",
+            headers={"X-API-Key": "backend-key"},
             json={"video_url": "https://www.youtube.com/watch?v=auJzb1D-fag"},
         )
 
@@ -223,6 +225,27 @@ def test_hosted_action_uses_supadata_native_when_proxy_is_absent(monkeypatch) ->
     assert body["transcript"]["source"] == "supadata-native"
     assert body["metadata"]["caption_transport"] == "supadata_native"
     assert body["transcript"]["segments"] == segments
+
+
+def test_hosted_supadata_stays_off_without_service_key(monkeypatch) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("WEBSHARE_PROXY_USERNAME", raising=False)
+    monkeypatch.delenv("WEBSHARE_PROXY_PASSWORD", raising=False)
+    monkeypatch.delenv("WEBSHARE_PROXY_URL", raising=False)
+    monkeypatch.delenv("EVENTRELAY_API_KEY", raising=False)
+    monkeypatch.setenv("SUPADATA_API_KEY", "test-key")
+
+    with patch.object(backend, "_fetch_supadata_native") as fetch_native:
+        response = TestClient(backend.app).post(
+            "/api/v1/transcript-action",
+            json={"video_url": "https://www.youtube.com/watch?v=auJzb1D-fag"},
+        )
+
+    fetch_native.assert_not_called()
+    body = response.json()
+    assert body["success"] is False
+    assert body["transcript"]["source"] == "unavailable"
+    assert response.headers["x-billable-requests"] == "0"
 
 
 def test_generic_proxy_url_valid(monkeypatch) -> None:

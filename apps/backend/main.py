@@ -216,12 +216,24 @@ def _segments_from_supadata_payload(payload: Any) -> list[dict[str, Any]] | None
     return segments
 
 
+def _supadata_native_enabled() -> bool:
+    """Paid native lookup runs only behind a configured service credential.
+
+    ``_require_api_key`` allows every caller when ``EVENTRELAY_API_KEY`` is
+    unset. Spending Supadata credits on that open path is refused.
+    """
+
+    return bool(os.getenv("SUPADATA_API_KEY", "").strip()) and bool(
+        os.getenv("EVENTRELAY_API_KEY", "").strip()
+    )
+
+
 def _fetch_supadata_native(video_url: str, language: str) -> list[dict[str, Any]] | None:
     """Existing captions only (`mode=native`). No key, no request."""
 
-    api_key = os.getenv("SUPADATA_API_KEY", "").strip()
-    if not api_key:
+    if not _supadata_native_enabled():
         return None
+    api_key = os.getenv("SUPADATA_API_KEY", "").strip()
     video_id = extract_youtube_video_id(video_url)
     query = urlencode(
         {
@@ -302,7 +314,7 @@ async def health() -> dict[str, Any]:
         "video_path_ready": readiness["ready"],
         "caption_transport": readiness["transport"],
         "caption_transport_required": readiness["required"],
-        "supadata_native_configured": bool(os.getenv("SUPADATA_API_KEY", "").strip()),
+        "supadata_native_configured": _supadata_native_enabled(),
     }
 
 
@@ -317,9 +329,11 @@ async def transcript_action(
     transport_readiness = _caption_transport_readiness()
 
     if not transport_readiness["ready"]:
-        native_segments = await asyncio.to_thread(
-            _fetch_supadata_native, payload.video_url, payload.language
-        )
+        native_segments = None
+        if _supadata_native_enabled():
+            native_segments = await asyncio.to_thread(
+                _fetch_supadata_native, payload.video_url, payload.language
+            )
         if native_segments:
             native_text = " ".join(segment["text"] for segment in native_segments).strip()
             return _transcript_json(
