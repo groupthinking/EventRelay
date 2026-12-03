@@ -118,6 +118,7 @@ export function parseVerifiedBackendTranscript(
     return null;
   }
 
+  const nativeCaption = source.trim().toLowerCase() === 'supadata-native';
   return {
     success: true,
     transcript,
@@ -126,10 +127,15 @@ export function parseVerifiedBackendTranscript(
     verified: true,
     acquisitionMethod: source.startsWith('speech_to_text')
       ? 'backend-speech-to-text'
-      : 'backend-caption-api',
+      : nativeCaption
+        ? 'supadata-native'
+        : 'backend-caption-api',
     sourceUrl,
     acquiredAt: new Date().toISOString(),
     wordCount: transcript.split(/\s+/).length,
+    // The hosted caption service bills one Supadata credit for mode=native.
+    // Watch-page and youtube_transcript_api hits stay at 0.
+    billableRequests: nativeCaption ? 1 : 0,
   };
 }
 
