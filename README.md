@@ -15,7 +15,7 @@ Paste a YouTube URL → inspect a hashed **Video Pack** → export grounded buil
 
 ## Use UVAI from a coding agent
 
-UVAI turns a public YouTube URL into a **Video Pack**: timed transcript, chapters, keyframes, and source-linked `action_items` (`ACT-xx`) and `requirements` (`REQ-xx`). An agent can read the pack over HTTP and treat the tasks as *proposed work*; checks are proposed and stay unrun until someone runs them. The calls below need no API key. Machine-readable summary: [uvai.io/llms.txt](https://uvai.io/llms.txt). Full reference: [uvai.io/docs/api](https://uvai.io/docs/api).
+UVAI turns a public YouTube URL into a **Video Pack**: timed transcript, chapters, keyframes, and source-linked `action_items` (`ACT-xx`) and `requirements` (`REQ-xx`). An agent can read the pack over HTTP and treat the tasks as *proposed work*; checks are proposed and stay unrun until someone runs them. The calls below need no API key; new extractions are subject to per-requester and global daily quotas, and videos that were already extracted return from cache. Machine-readable summary: [uvai.io/llms.txt](https://uvai.io/llms.txt). Full reference: [uvai.io/docs/api](https://uvai.io/docs/api).
 
 ```bash
 # 1. Start (or fetch) a pack. Already-extracted videos return from cache.
@@ -33,7 +33,8 @@ A successful response is `{"status":"success","data":{...}}`. Useful fields in `
 | --- | --- |
 | 200 | Pack is ready |
 | 202 | Extraction is still processing; poll again |
-| 429 | Extraction quota reached; a `Retry-After` header gives seconds until the UTC reset |
+| 402 | Free extraction limit reached for this requester (sign in or upgrade); `Retry-After` gives seconds until the UTC reset |
+| 429 | Daily limit or global daily extraction capacity reached; `Retry-After` gives seconds until the UTC reset |
 | 503 | Extraction or the quota store is unavailable; nothing was started |
 
 In Studio, **Export tasks** downloads the tasks as JSON (`uvai-bound-tasks/v1`, kind `proposed-work`). Dispatching tasks to external agents is a Workflow Pro action and requires an explicit confirmation step.
