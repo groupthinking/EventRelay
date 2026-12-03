@@ -7,6 +7,7 @@ import type { ExtractedEvent } from '@/lib/types';
 import type { StudioOutputSection } from '@/lib/studio-ia-modes';
 import { studioPackExtractedEvents, studioProposedToolCard } from '@/lib/studio-pipeline-status';
 import type { StudioStackCheckView } from '@/lib/official-templates';
+import type { CapabilityPack, GeneratorFamily } from '@/lib/capability-packs';
 import { formatSeconds, parseTimestampToSeconds, parseTranscriptSegments } from '@/lib/timestamp';
 import { downloadMarkdownFile, downloadTextFile } from '@/lib/download-file';
 import { formatSrt, formatVtt, resolveCaptionSourceLabel } from '@/lib/transcript-export';
@@ -26,6 +27,12 @@ export type StudioIdeOutputProps = {
   specReview?: ReactNode;
   eventsEmptyMessage?: string;
   stackChecks?: StudioStackCheckView[];
+  /** Activated Capability Packs from Linked SOP (+ force-add). */
+  activatedPacks?: CapabilityPack[];
+  /** Packs not required by this run; operator may Add pack. */
+  availablePacks?: CapabilityPack[];
+  generatorFamily?: GeneratorFamily | null;
+  onAddPack?: (packId: string) => void;
   previewVideoId?: string | null;
   /** Section driven solely by the Studio activity rail (no parallel tab nav). */
   activeSection?: OutputSection;
@@ -44,6 +51,10 @@ export default function StudioIdeOutput({
   specReview,
   eventsEmptyMessage,
   stackChecks = [],
+  activatedPacks = [],
+  availablePacks = [],
+  generatorFamily = null,
+  onAddPack,
   previewVideoId,
   activeSection,
   onSeek,
@@ -603,6 +614,78 @@ export default function StudioIdeOutput({
                       <pre className="mt-3 max-h-56 overflow-auto rounded-md border border-[var(--uvai-border-strong)] bg-[#0a0a0a] p-3 font-mono text-[11px] leading-5 text-[#e5e5e5]">
                         {architecture.mermaid}
                       </pre>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {activatedPacks.length > 0 || availablePacks.length > 0 ? (
+                  <div className="uvai-card p-4" data-testid="studio-capability-packs">
+                    <p className="uvai-section-label mb-3">Capability packs</p>
+                    {generatorFamily ? (
+                      <p
+                        className="mb-3 text-xs text-[var(--uvai-ink-faint)]"
+                        data-testid="studio-generator-family"
+                      >
+                        Generator family: {generatorFamily}
+                      </p>
+                    ) : null}
+                    {activatedPacks.length > 0 ? (
+                      <ul className="mb-3 flex flex-col gap-2" data-testid="studio-activated-packs">
+                        {activatedPacks.map((pack) => (
+                          <li
+                            key={pack.id}
+                            data-testid={`studio-activated-pack-${pack.id}`}
+                            className="uvai-doc-row"
+                          >
+                            <span className="uvai-doc-icon" aria-hidden>
+                              ✓
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-[var(--uvai-ink)]">
+                                {pack.title}
+                              </p>
+                              <p className="text-xs text-[var(--uvai-ink-faint)]">
+                                {pack.alwaysOn
+                                  ? 'Always on'
+                                  : pack.slashCommands.length > 0
+                                    ? pack.slashCommands.join(' ')
+                                    : `Stage: ${pack.stage}`}
+                              </p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {availablePacks.length > 0 ? (
+                      <ul className="flex flex-col gap-2" data-testid="studio-available-packs">
+                        {availablePacks.map((pack) => (
+                          <li
+                            key={pack.id}
+                            data-testid={`studio-available-pack-${pack.id}`}
+                            className="uvai-doc-row items-center"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium text-[var(--uvai-ink)]">
+                                {pack.title}
+                              </p>
+                              <p className="text-xs text-[var(--uvai-ink-faint)]">
+                                Not required by this video
+                              </p>
+                            </div>
+                            {onAddPack ? (
+                              <button
+                                type="button"
+                                className="uvai-chip shrink-0"
+                                data-testid={`studio-add-pack-${pack.id}`}
+                                aria-label={`Add pack ${pack.title}`}
+                                onClick={() => onAddPack(pack.id)}
+                              >
+                                Add pack
+                              </button>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
                     ) : null}
                   </div>
                 ) : null}

@@ -58,3 +58,4 @@ To prevent infinite autonomous loops and runaway token/compute expenses:
 
 ## 5. Related flowchart
 - Video-to-code **multipass** agent graph (replaces linear CapabilityRouter sketch): [VIDEO_TO_CODE_MULTIPASS.md](./VIDEO_TO_CODE_MULTIPASS.md).
+- Stage-gated skill packs (Pass 3 manifest + Add pack): [STAGE_GATED_SKILL_PACKS.md](./STAGE_GATED_SKILL_PACKS.md).

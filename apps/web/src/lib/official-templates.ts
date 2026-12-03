@@ -24,7 +24,8 @@ export interface OfficialTemplate {
     | 'google-gemini-live'
     | 'openai-responses'
     | 'nvidia-genai'
-    | 'groq-appgen';
+    | 'groq-appgen'
+    | 'xdk';
   stack: string;
   name: string;
   clone: string;
@@ -88,6 +89,14 @@ export const OFFICIAL_TEMPLATES: readonly OfficialTemplate[] = [
     clone: 'git clone https://github.com/groq/groq-appgen.git',
     repo: 'https://github.com/groq/groq-appgen',
     docsUrl: 'https://console.groq.com/docs',
+  },
+  {
+    id: 'xdk',
+    stack: 'x',
+    name: 'XDK (X API SDK generator)',
+    clone: 'git clone https://github.com/xdevplatform/xdk.git',
+    repo: 'https://github.com/xdevplatform/xdk',
+    docsUrl: 'https://github.com/xdevplatform/xdk-python',
   },
 ];
 
@@ -171,14 +180,28 @@ export function pickOfficialTemplate(sop: LinkedSop | null | undefined): Officia
   return null;
 }
 
+export interface DeployHoldOptions {
+  /**
+   * When set, only pending runnable checks whose `stack` is in this list may
+   * hold Deploy (activated Capability Packs). Omit to use all SOP stack checks.
+   */
+  activatedHoldStacks?: Iterable<string>;
+}
+
 export function deployHoldReason(
   sop: LinkedSop | null | undefined,
   completedIds: Iterable<string>,
   viewer: StudioViewer = 'anonymous',
+  options?: DeployHoldOptions,
 ): string | null {
-  const pending = stackCheckItems(sop).filter(
-    (item) => stackCheckStatus(item, completedIds, viewer) === 'pending',
-  );
+  const holdStacks = options?.activatedHoldStacks
+    ? new Set([...options.activatedHoldStacks])
+    : null;
+  const pending = stackCheckItems(sop).filter((item) => {
+    if (stackCheckStatus(item, completedIds, viewer) !== 'pending') return false;
+    if (holdStacks && (!item.stack || !holdStacks.has(item.stack))) return false;
+    return true;
+  });
   if (pending.length === 0) return null;
   return `Production is held until ${pending.length} stack check(s) pass. Next: ${pending[0].title}`;
 }

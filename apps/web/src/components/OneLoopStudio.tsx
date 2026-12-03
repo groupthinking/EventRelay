@@ -12,6 +12,10 @@ import {
   stackCheckStatusLabel,
   studioStackCheckView,
 } from '@/lib/official-templates';
+import {
+  addCapabilityPack,
+  compileCapabilityPackManifest,
+} from '@/lib/capability-packs';
 import { clsx } from 'clsx';
 import Nav from '@/components/Nav';
 import { StudioAuthNavLink } from '@/components/StudioAuthNavLink';
@@ -134,6 +138,7 @@ export default function OneLoopStudio() {
   const [deployBusy, setDeployBusy] = useState(false);
   const [gateReceipt, setGateReceipt] = useState<StudioGateReceiptView | null>(null);
   const completedChecks: string[] = [];
+  const [forceAddedPackIds, setForceAddedPackIds] = useState<string[]>([]);
   const [preferDirectEmbed, setPreferDirectEmbed] = useState(false);
   const [activityMode, setActivityMode] = useState<StudioActivityMode>('video');
   const [quoteSignal, setQuoteSignal] = useState<{ text: string; timestampSec?: number; nonce: number } | null>(null);
@@ -185,6 +190,14 @@ export default function OneLoopStudio() {
     );
   }, [selected, packFormation.tools]);
   const stackChecks = packFormation.checks;
+  const capabilityPackManifest = useMemo(
+    () => compileCapabilityPackManifest(linkedSop, forceAddedPackIds),
+    [linkedSop, forceAddedPackIds],
+  );
+
+  useEffect(() => {
+    setForceAddedPackIds([]);
+  }, [selectedVideoId]);
 
   useEffect(() => {
     setGateReceipt(null);
@@ -203,7 +216,9 @@ export default function OneLoopStudio() {
     return () => window.clearTimeout(timer);
   }, [exportToast]);
 
-  const holdReason = deployHoldReason(linkedSop, completedChecks, 'anonymous');
+  const holdReason = deployHoldReason(linkedSop, completedChecks, 'anonymous', {
+    activatedHoldStacks: capabilityPackManifest.holdStacks,
+  });
   const officialTemplate = pickOfficialTemplate(linkedSop);
   const stackCheckViews = stackChecks.map((item) => {
     const status = stackCheckStatus(item, completedChecks, 'anonymous');
@@ -1160,6 +1175,12 @@ export default function OneLoopStudio() {
       video={selected}
       eventsEmptyMessage={eventsEmptyMessage}
       stackChecks={stackCheckViews}
+      activatedPacks={capabilityPackManifest.activated}
+      availablePacks={capabilityPackManifest.available}
+      generatorFamily={capabilityPackManifest.generatorFamily}
+      onAddPack={(packId) => {
+        setForceAddedPackIds((prev) => addCapabilityPack(prev, packId));
+      }}
       previewVideoId={selected?.videoPack?.videoId ?? videoId ?? null}
       transcriptEta={transcriptWorking ? studioTranscriptEtaLabel(elapsed) : null}
       showTranscriptRetry={showTranscriptRetry}

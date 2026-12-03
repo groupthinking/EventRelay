@@ -170,6 +170,11 @@ describe('stackChecksFromPackTools', () => {
     expect(OFFICIAL_CATALOG.find((e) => e.name === 'Google AI Studio')?.stack).toBe('gemini');
     expect(OFFICIAL_CATALOG.find((e) => e.name === 'Gemini')?.stack).toBe('gemini');
     expect(OFFICIAL_CATALOG.find((e) => e.name === 'Grok')?.stack).toBe('grok');
+    expect(OFFICIAL_CATALOG.find((e) => e.name === 'X')?.stack).toBe('x');
+    expect(OFFICIAL_CATALOG.find((e) => e.name === 'XDK')?.stack).toBe('x');
+    expect(OFFICIAL_CATALOG.find((e) => e.name === 'XDK')?.officialUrl).toContain(
+      'github.com/xdevplatform/xdk',
+    );
 
     const checks = stackChecksFromPackTools([
       { name: 'Webflow MCP' },

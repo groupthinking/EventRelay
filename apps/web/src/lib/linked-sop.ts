@@ -258,6 +258,22 @@ export const OFFICIAL_CATALOG: CatalogEntry[] = [
     stack: 'mcp',
   },
   {
+    name: 'X',
+    aliases: ['twitter', 'x api', 'x.com', 'x platform'],
+    kind: 'platform',
+    officialUrl: 'https://developer.x.com',
+    docsUrl: 'https://docs.x.com',
+    stack: 'x',
+  },
+  {
+    name: 'XDK',
+    aliases: ['xdk', 'xdk-python', 'xdk typescript'],
+    kind: 'tool',
+    officialUrl: 'https://github.com/xdevplatform/xdk',
+    docsUrl: 'https://github.com/xdevplatform/xdk',
+    stack: 'x',
+  },
+  {
     name: 'FastAPI',
     aliases: ['fastapi'],
     kind: 'tool',

@@ -68,6 +68,7 @@ describe('official templates', () => {
       'openai-responses',
       'nvidia-genai',
       'groq-appgen',
+      'xdk',
     ]);
     for (const template of OFFICIAL_TEMPLATES) {
       expect(template.stack.length).toBeGreaterThan(0);
