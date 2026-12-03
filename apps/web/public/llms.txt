@@ -13,7 +13,7 @@ This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-
 ## API (for developers and coding agents)
 
 - [API reference](https://uvai.io/docs/api)
-- `POST https://uvai.io/api/video/pack` with `{"url": "https://www.youtube.com/watch?v=VIDEO_ID"}` starts a Video Pack. A new extraction is subject to a daily capacity quota and can return HTTP 429; an already-extracted pack is returned from cache.
+- `POST https://uvai.io/api/video/pack` with `{"url": "https://www.youtube.com/watch?v=VIDEO_ID"}` starts a Video Pack. A new extraction is subject to quotas: HTTP 402 means the free limit was reached (sign in or upgrade), HTTP 429 means a daily limit or the global daily capacity was reached. An already-extracted pack is returned from cache. No API key is needed.
 - `GET https://uvai.io/api/video/pack?video_id=VIDEO_ID` polls a pack: HTTP 202 while processing, HTTP 200 with the pack when ready
 - `GET https://uvai.io/api` returns the service descriptor (name, version, status)
 - Example: `GET https://uvai.io/api/video/pack?video_id=auJzb1D-fag` returns a cached sample pack
