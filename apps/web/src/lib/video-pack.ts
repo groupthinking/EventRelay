@@ -198,11 +198,11 @@ export function applyExtractedSpec(
   const salvaged = spec.spec_json_salvaged === true;
   const pack = applyKeyframeImageHonesty({
     ...identity,
-    ...(salvaged
-      ? {
-          metrics: { ...identity.metrics, spec_json_salvaged: 1 },
-        }
-      : {}),
+    metrics: {
+      ...identity.metrics,
+      ...(salvaged ? { spec_json_salvaged: 1 } : {}),
+      ...(spec.caption_outcome ? { caption_outcome: spec.caption_outcome } : {}),
+    },
     transcript: spec.transcript,
     keyframes: spec.keyframes,
     concepts: spec.concepts,
@@ -517,7 +517,14 @@ function admissionDeniedResponse(
   );
 }
 
-export async function handleIdentityPackPost(request: Request): Promise<Response> {
+function ensureBillableHeader(response: Response, fallback: '0' | '1'): Response {
+  if (!response.headers.has('x-billable-requests')) {
+    response.headers.set('x-billable-requests', fallback);
+  }
+  return response;
+}
+
+async function handleIdentityPackPostInner(request: Request): Promise<Response> {
   let body: Record<string, unknown> | null = null;
   try {
     const parsed: unknown = await request.json();
@@ -617,11 +624,16 @@ export async function handleIdentityPackPost(request: Request): Promise<Response
       source_url: identity.source_url,
       source_hash: sourceHash,
     }),
-    { status: 202 },
+    { status: 202, headers: { 'x-billable-requests': '1' } },
   );
 }
 
-export async function handleIdentityPackGet(request: Request): Promise<Response> {
+/** Pack POST. A newly started Gemini extraction is `x-billable-requests: 1`. Cache hits and denials are 0. */
+export async function handleIdentityPackPost(request: Request): Promise<Response> {
+  return ensureBillableHeader(await handleIdentityPackPostInner(request), '0');
+}
+
+async function handleIdentityPackGetInner(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const sourceHash = url.searchParams.get('source_hash')?.trim() ?? '';
   const rawId = url.searchParams.get('video_id') ?? url.searchParams.get('videoId');
@@ -655,5 +667,10 @@ export async function handleIdentityPackGet(request: Request): Promise<Response>
     return NextResponse.json({ status: 'error', error: 'Video pack not found' }, { status: 404 });
   }
   return recordToResponse(record);
+}
+
+/** Pack GET never starts extraction. */
+export async function handleIdentityPackGet(request: Request): Promise<Response> {
+  return ensureBillableHeader(await handleIdentityPackGetInner(request), '0');
 }
 
