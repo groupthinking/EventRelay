@@ -152,6 +152,7 @@ def test_hosted_action_refuses_direct_cloud_egress(monkeypatch) -> None:
     monkeypatch.delenv("WEBSHARE_PROXY_USERNAME", raising=False)
     monkeypatch.delenv("WEBSHARE_PROXY_PASSWORD", raising=False)
     monkeypatch.delenv("WEBSHARE_PROXY_URL", raising=False)
+    monkeypatch.delenv("SUPADATA_API_KEY", raising=False)
 
     with patch.object(backend, "_fetch_captions") as fetch_captions:
         response = TestClient(backend.app).post(
@@ -164,6 +165,64 @@ def test_hosted_action_refuses_direct_cloud_egress(monkeypatch) -> None:
     assert body["success"] is False
     assert body["metadata"]["caption_transport"] == "direct"
     assert body["transcript"]["source"] == "unavailable"
+
+
+def test_supadata_payload_keeps_timed_native_captions() -> None:
+    segments = backend._segments_from_supadata_payload(
+        {
+            "content": [
+                {
+                    "text": "Native caption evidence from the source video.",
+                    "offset": 1000,
+                    "duration": 2500,
+                }
+            ],
+            "lang": "en",
+        }
+    )
+    assert segments == [
+        {
+            "text": "Native caption evidence from the source video.",
+            "start": 1.0,
+            "duration": 2.5,
+        }
+    ]
+
+
+def test_supadata_payload_ignores_async_jobs() -> None:
+    assert backend._segments_from_supadata_payload({"jobId": "job-1"}) is None
+
+
+def test_hosted_action_uses_supadata_native_when_proxy_is_absent(monkeypatch) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.delenv("WEBSHARE_PROXY_USERNAME", raising=False)
+    monkeypatch.delenv("WEBSHARE_PROXY_PASSWORD", raising=False)
+    monkeypatch.delenv("WEBSHARE_PROXY_URL", raising=False)
+    monkeypatch.setenv("SUPADATA_API_KEY", "test-key")
+    segments = [
+        {
+            "text": "Supadata returned the existing spoken captions for this video.",
+            "start": 0.0,
+            "duration": 4.0,
+        }
+    ]
+    with (
+        patch.object(backend, "_fetch_captions") as fetch_captions,
+        patch.object(backend, "_fetch_supadata_native", return_value=segments),
+    ):
+        response = TestClient(backend.app).post(
+            "/api/v1/transcript-action",
+            json={"video_url": "https://www.youtube.com/watch?v=auJzb1D-fag"},
+        )
+
+    fetch_captions.assert_not_called()
+    assert response.status_code == 200
+    assert response.headers["x-billable-requests"] == "1"
+    body = response.json()
+    assert body["success"] is True
+    assert body["transcript"]["source"] == "supadata-native"
+    assert body["metadata"]["caption_transport"] == "supadata_native"
+    assert body["transcript"]["segments"] == segments
 
 
 def test_generic_proxy_url_valid(monkeypatch) -> None:

@@ -150,4 +150,25 @@ describe('pack extract pipeline refresh (C1)', () => {
     expect(pack.provenance.tool_versions.extract_pipeline).toBe(VIDEO_PACK_EXTRACT_PIPELINE_VERSION);
     expect(packNeedsExtractPipelineRefresh(pack)).toBe(false);
   });
+
+  it('records a native caption outcome without inventing transcript text', () => {
+    const identity = buildIdentityPack(CANON_A);
+    const pack = applyExtractedSpec(identity, {
+      transcript: {
+        language: 'en',
+        full_text: 'Current pipeline speech.',
+        segments: [{ idx: 0, start_s: 0, end_s: 4, text: 'Current pipeline speech.' }],
+      },
+      keyframes: [],
+      concepts: [],
+      requirements: [],
+      code_snippets: [],
+      artifacts: [],
+      stack: { tools: [] },
+      visual_context: null,
+      caption_outcome: 'captions_missing',
+    });
+    expect(pack.metrics.caption_outcome).toBe('captions_missing');
+    expect(pack.transcript.full_text).toBe('Current pipeline speech.');
+  });
 });
