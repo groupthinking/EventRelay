@@ -1,5 +1,7 @@
 # GitHub Copilot Custom Instructions - EventRelay
 
+> **Precedence:** [`AGENTS.md`](../AGENTS.md) is the source of truth for locked product facts, scope, and engineering rules. Where this file conflicts with it (for example older workflow, pricing, or version statements below), `AGENTS.md` wins.
+
 ## 🎯 Project Overview
 EventRelay is an AI-powered agentic video execution platform that captures YouTube content, extracts events from transcripts, and dispatches intelligent agents to take real-world actions. The system combines FastAPI backend, React frontend, Gemini/Veo orchestration, and MCP/A2A agent workflows.
 
