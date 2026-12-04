@@ -6,6 +6,7 @@ import OneLoopStudio from '@/components/OneLoopStudio';
 import { useDashboardStore, type Video } from '@/store/dashboard-store';
 import * as studioWorkflow from '@/lib/studio-workflow';
 import { GATE_RECEIPT_VERSION } from '@/lib/gate-transition';
+import { loadSamplePack } from '@/lib/sample-pack';
 
 const navigation = { push: vi.fn() };
 
@@ -25,6 +26,7 @@ vi.mock('@/lib/use-youtube-player', () => ({
 
 const FIXTURE_ID = 'auJzb1D-fag';
 const FIXTURE_URL = `https://www.youtube.com/watch?v=${FIXTURE_ID}`;
+const citation = loadSamplePack();
 
 const baseVideo: Video = {
   id: 'row-fixture',
@@ -33,6 +35,16 @@ const baseVideo: Video = {
   status: 'complete',
   progress: 100,
   transcript: 'Enough transcript text for analysis ready state in Studio Cut 5 tests.',
+  videoPack: {
+    ...citation,
+    pack: {
+      version: citation.pack.version,
+      id: citation.pack.id,
+      video_id: citation.pack.video_id,
+      source_url: citation.pack.source_url,
+      provenance: citation.pack.provenance,
+    },
+  },
 };
 
 beforeEach(() => {

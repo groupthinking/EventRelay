@@ -49,7 +49,8 @@ describe('OneLoopStudio Build-live retirement (shell collapse)', () => {
   it('renders StudioIdeShell without Build-live claim UI', () => {
     render(<OneLoopStudio />);
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
-    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
+    expect(screen.queryByTestId('studio-activity-rail')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Tasks' })).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
     expect(screen.queryByTestId('studio-ide-preview-verify')).toBeNull();
     expect(screen.queryByTestId('studio-ide-preview-build-cta')).toBeNull();
@@ -87,9 +88,9 @@ describe('OneLoopStudio Build-live retirement (shell collapse)', () => {
     expect(screen.queryByText(/Build live/i)).toBeNull();
   });
 
-  it('keeps Check preflight as the sole deploy CTA', () => {
+  it('does not show Check preflight for a transcript without a pack', () => {
     render(<OneLoopStudio />);
-    expect(screen.getByTestId('studio-deploy-button')).toBeTruthy();
+    expect(screen.queryByTestId('studio-deploy-button')).toBeNull();
     expect(screen.queryByTestId('studio-build-live-button')).toBeNull();
   });
 });

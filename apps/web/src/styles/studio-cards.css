@@ -89,7 +89,7 @@
 .uvai-btn-primary {
   background: var(--card-accent);
   border-color: var(--card-accent);
-  color: #ffffff;
+  color: var(--uvai-on-accent);
   font-weight: 600;
 }
 .uvai-btn-primary:hover:not(:disabled) {
@@ -123,7 +123,7 @@
 }
 .uvai-input:focus {
   border-color: var(--card-accent);
-  box-shadow: 0 0 0 3px rgba(20, 110, 245, 0.22);
+  box-shadow: 0 0 0 3px var(--uvai-accent-soft);
 }
 
 /* ---- Document row: file-type icon + title + subtitle ---- */
@@ -182,7 +182,7 @@
   align-self: flex-end;
   border-radius: 10px 10px 4px 10px;
   background: var(--card-accent);
-  color: #ffffff;
+  color: var(--uvai-on-accent);
   padding: 8px 12px;
   font-size: 14px;
   max-width: 85%;

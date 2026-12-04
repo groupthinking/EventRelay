@@ -392,7 +392,7 @@ export function studioTranscriptStage(input: {
     return { id: 'idle', label: 'Waiting for a video' };
   }
   if (input.hasTranscript) {
-    return { id: 'events', label: 'Extracting events' };
+    return { id: 'events', label: 'Receiving analysis' };
   }
   // Once the selected row has pack identity (source_url + source_hash), the
   // stage must not stay on the open-ended "Building transcript". Surface the
@@ -400,14 +400,8 @@ export function studioTranscriptStage(input: {
   if (input.hasPackIdentity) {
     return { id: 'pack', label: 'Pack identity' };
   }
-  const progress = input.progress ?? 0;
-  if (progress >= 10 || input.elapsedSeconds >= 18) {
-    return { id: 'transcript', label: 'Building transcript' };
-  }
-  if (input.hasPack || progress >= 5 || input.elapsedSeconds >= 6) {
-    return { id: 'captions', label: 'Fetching captions' };
-  }
-  return { id: 'pack', label: 'Pack identity' };
+  // Elapsed time and a percentage do not prove which backend stage is running.
+  return { id: 'pack', label: 'Waiting for source evidence' };
 }
 
 export function studioTranscriptEtaLabel(

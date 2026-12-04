@@ -41,7 +41,7 @@ describe('UVAI is one product surface', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     expect(output).toContain('SECTION_LABELS');
     expect(output).toContain("preview: 'Preview'");
-    expect(output).toContain("tasks: 'Tasks & Tools'");
+    expect(output).toContain("tasks: 'Proposed tasks'");
     expect(output).toContain("code: 'Code & Spec'");
     expect(output).toContain("transcript: 'Transcript'");
     expect(output).not.toContain('studio-ide-output-tablist');
