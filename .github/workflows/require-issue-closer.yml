@@ -13,6 +13,10 @@ jobs:
   require-closing-keyword:
     name: Closing keyword to open issue
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: require-issue-closer-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     steps:
       - name: Verify Fixes/Closes targets an open issue
         env:

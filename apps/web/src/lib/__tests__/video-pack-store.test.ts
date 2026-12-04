@@ -305,6 +305,21 @@ describe('video-pack store', () => {
     expect(await getPackRecord(HASH)).toBeNull();
   });
 
+  it('surfaces a noncanonical stored source as an identity conflict', async () => {
+    const processing: VideoPackRecord = {
+      state: 'processing',
+      ...IDENTITY,
+      source_url: `https://youtu.be/${CANON}`,
+      started_at: '2026-09-05T05:59:30.000Z',
+    };
+    const redis = createRedis(processing);
+    setVideoPackRedisForTests(redis.client);
+
+    await expect(getPackRecordWithMeta(HASH)).resolves.toMatchObject({
+      outcome: 'identity_conflict',
+    });
+  });
+
   it('returns an active cross-isolate processing claim without scheduling duplicate work', async () => {
     const processing: VideoPackRecord = {
       state: 'processing',
@@ -421,10 +436,42 @@ describe.skipIf(!hasRedisServer)('video-pack store Redis integration', () => {
         '2026-09-05T01:00:00.000Z',
         HASH,
         '0',
+        CANON,
+        SOURCE_URL,
       ],
     });
 
     expect(result).toEqual(['claimed', JSON.stringify(processing)]);
     expect(JSON.parse((await client.get(key)) ?? '{}').state).toBe('processing');
+  });
+
+  it('preserves a noncanonical processing row when a claim conflicts with it', async () => {
+    const key = packStoreKey(HASH);
+    const noncanonical = {
+      state: 'processing',
+      ...IDENTITY,
+      source_url: `https://youtu.be/${CANON}`,
+      started_at: '2026-09-05T05:59:30.000Z',
+    };
+    await client.set(key, JSON.stringify(noncanonical));
+    const processing = {
+      state: 'processing',
+      ...IDENTITY,
+      started_at: '2026-09-05T06:00:00.000Z',
+    };
+
+    const result = await client.eval(CLAIM_PROCESSING_SCRIPT, {
+      keys: [key],
+      arguments: [
+        JSON.stringify(processing),
+        '2026-09-05T01:00:00.000Z',
+        HASH,
+        '0',
+        CANON,
+        SOURCE_URL,
+      ],
+    });
+    expect(result).toEqual(['identity_conflict', JSON.stringify(noncanonical)]);
+    expect(JSON.parse((await client.get(key)) ?? '{}')).toEqual(noncanonical);
   });
 });

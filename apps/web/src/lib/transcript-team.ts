@@ -3,26 +3,24 @@ import 'server-only';
 import { GATEWAY_CHAT_MODEL, aiGateway } from '@/lib/ai-gateway';
 import { mapWithBoundedConcurrency } from '@/lib/video-pack-extract-segments';
 import { hasAiGatewayKey } from '@/lib/vercel-ai-gateway';
-import { fetchYouTubeCaptions, type CaptionSegment } from '@/lib/youtube-captions';
+import { fetchCaptionEvidence } from '@/lib/caption-evidence';
+import { SUPADATA_NATIVE_SOURCE } from '@/lib/supadata-transcript';
+import type { CaptionSegment } from '@/lib/youtube-captions';
 
 /**
  * Gate 2 transcript team (locked scope 2026-09-22).
  *
- * 1. Fetch captions/timed text ONCE (YouTube captions first).
- * 2. Denial-of-wallet guard: paid providers never run when captions hit.
+ * 1. Fetch captions/timed text ONCE (YouTube watch page, then optional
+ *    Supadata `mode=native` when SUPADATA_API_KEY is set).
+ * 2. Denial-of-wallet guard: the paid caption lookup never runs when the
+ *    watch page already returned captions, and AI speech-to-text stays off.
  * 3. Parallel text-chunk analysis over gateway text models.
  *
  * No Gemini video calls. No media download. Video stays on the direct
  * Interactions path; the gateway is used here for TEXT analysis only.
  *
- * TODO(open-item): paid STT fallback (incl. user-named
- * `grok-voice-transcribe-2.0`). xAI STT accepts multipart `file` bytes or a
- * server-side `url` (POST api.x.ai/v1/stt), but YouTube exposes no stable
- * direct audio URL — resolving one needs audio-stream extraction (signed,
- * expiring, IP-bound googlevideo URLs) that does not exist in-repo and
- * likely fails xAI server-side fetch. Until a no-download audio resolver
- * is proven, the team stays captions-only and returns null on a caption
- * miss. Do not invent vendors or wire unproven fallbacks.
+ * A caption miss with no Supadata key still returns null. Do not wire
+ * `mode=generate` or an unproven audio-URL speech vendor here.
  */
 
 export interface TranscriptTeamSegment {
@@ -50,17 +48,19 @@ export interface TranscriptChunkEvidence {
   analyzed: boolean;
 }
 
+export type TranscriptAcquisitionSource = 'youtube-captions' | typeof SUPADATA_NATIVE_SOURCE;
+
 export interface TranscriptTeamResult {
   transcript: string;
   segments: TranscriptTeamSegment[];
-  source: 'youtube-captions';
-  acquisitionMethod: 'youtube-captions';
+  source: TranscriptAcquisitionSource;
+  acquisitionMethod: TranscriptAcquisitionSource;
   chunks: TranscriptChunk[];
   evidence: TranscriptChunkEvidence[];
   failedChunkIndexes: number[];
   /**
-   * Paid providers invoked during this run. Always [] while captions-only;
-   * any future fallback MUST record itself here (guard proof).
+   * Paid providers invoked during this run. Empty when watch-page captions
+   * hit. `supadata-native` is recorded only when that lookup supplied text.
    */
   paidProvidersCalled: string[];
 }
@@ -148,6 +148,7 @@ export type FetchCaptions = (
 export interface FetchedCaptions {
   transcript: string;
   segments: TranscriptTeamSegment[];
+  source: TranscriptAcquisitionSource;
 }
 
 function toTeamSegments(segments: CaptionSegment[]): TranscriptTeamSegment[] {
@@ -160,21 +161,25 @@ function toTeamSegments(segments: CaptionSegment[]): TranscriptTeamSegment[] {
   });
 }
 
+function acquisitionSource(source: string): TranscriptAcquisitionSource {
+  return source === SUPADATA_NATIVE_SOURCE ? SUPADATA_NATIVE_SOURCE : 'youtube-captions';
+}
+
 /**
  * Single captions acquisition. One call, no retries here (the captions
- * module owns transport retries), no paid providers, no media.
+ * module owns transport retries), no media download.
  */
 export async function fetchCaptionsOnce(
   sourceUrl: string,
   language: string,
-  fetchCaptions: FetchCaptions = fetchYouTubeCaptions,
+  fetchCaptions: FetchCaptions = fetchCaptionEvidence,
 ): Promise<FetchedCaptions | null> {
   const captions = await fetchCaptions(sourceUrl, language);
   if (!captions) return null;
   const segments = toTeamSegments(captions.segments);
   const transcript = segments.map((s) => s.text).join(' ').replace(/\s+/g, ' ').trim();
   if (segments.length === 0 || transcript.length < 40) return null;
-  return { transcript, segments };
+  return { transcript, segments, source: acquisitionSource(captions.source) };
 }
 
 export type AnalyzeTranscriptChunk = (
@@ -255,7 +260,7 @@ export async function analyzeTranscriptChunkWithGateway(
 
 /**
  * Run the transcript team: fetch once → chunk → analyze in parallel.
- * Returns null when captions miss (paid STT fallback is TODO(open-item)).
+ * Returns null when no native captions are available.
  */
 export async function runTranscriptTeam(
   input: { videoId: string; sourceUrl: string; language?: string },
@@ -278,15 +283,16 @@ export async function runTranscriptTeam(
   const evidence = await mapWithBoundedConcurrency(chunks, cap, async (chunk) =>
     analyze(chunk, input.videoId),
   );
+  const source = fetched.source;
   return {
     transcript: fetched.transcript,
     segments: fetched.segments,
-    source: 'youtube-captions',
-    acquisitionMethod: 'youtube-captions',
+    source,
+    acquisitionMethod: source,
     chunks,
     evidence,
     failedChunkIndexes: evidence.filter((e) => !e.analyzed).map((e) => e.index),
-    paidProvidersCalled: [],
+    paidProvidersCalled: source === SUPADATA_NATIVE_SOURCE ? [SUPADATA_NATIVE_SOURCE] : [],
   };
 }
 

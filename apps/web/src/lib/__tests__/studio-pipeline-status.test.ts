@@ -363,10 +363,10 @@ describe('studio-pipeline-status', () => {
 
   it('names transcript stages, ETA, and when retry is available', () => {
     expect(studioTranscriptStage({ busy: true, elapsedSeconds: 2 }).id).toBe('pack');
-    expect(studioTranscriptStage({ busy: true, elapsedSeconds: 2 }).label).toMatch(/pack identity/i);
+    expect(studioTranscriptStage({ busy: true, elapsedSeconds: 2 }).label).toMatch(/waiting for source evidence/i);
     expect(
       studioTranscriptStage({ busy: true, elapsedSeconds: 12, hasPack: true, progress: 8 }).id,
-    ).toBe('captions');
+    ).toBe('pack');
     expect(
       studioTranscriptStage({
         busy: true,
@@ -374,7 +374,10 @@ describe('studio-pipeline-status', () => {
         hasPack: true,
         progress: 12,
       }).id,
-    ).toBe('transcript');
+    ).toBe('pack');
+    expect(studioTranscriptStage({ busy: true, elapsedSeconds: 600, progress: 99 })).toEqual(
+      studioTranscriptStage({ busy: true, elapsedSeconds: 0, progress: 0 }),
+    );
     expect(
       studioTranscriptStage({
         busy: true,
@@ -477,10 +480,10 @@ describe('studio-pipeline-status', () => {
     const studio = readFileSync(join(process.cwd(), 'src/components/OneLoopStudio.tsx'), 'utf8');
     expect(studio).toContain('studioShipCta');
     expect(studio).toContain('data-testid="studio-ide-ship"');
-    expect(studio).toContain('{shipCta.label}');
+    expect(studio).toContain('Export');
     expect(studio).toContain('studio-deploy-button');
     expect(studio).not.toMatch(/disabled=\{Boolean\(holdReason\)\}/);
-    expect(studio).toMatch(/disabled=\{deployBusy \|\| !hasPayload \|\| Boolean\(holdReason\)\}/);
+    expect(studio).toMatch(/disabled=\{deployBusy \|\| transcriptWorking \|\| !hasPayload \|\| Boolean\(holdReason\)\}/);
     expect(studio).not.toMatch(/data-testid="studio-ide-ship"[\s\S]{0,180}disabled=\{[^}]*holdReason/);
   });
 
@@ -746,7 +749,7 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('studioQueryFromSearchParams');
     expect(studio).toContain('studioCanExport');
     // IDE: events live in the Tasks & Tools section (rail-driven).
-    expect(output).toContain("tasks: 'Tasks & Tools'");
+    expect(output).toContain("tasks: 'Proposed tasks'");
     expect(studio).not.toMatch(/mapKeyframes|fakeEvents|invent.*events/i);
   });
 
@@ -760,7 +763,7 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('showTranscriptRetry');
 
     // API events[] vs UI: consolidated into Tasks & Tools, never INSIGHTs.
-    expect(output).toContain("tasks: 'Tasks & Tools'");
+    expect(output).toContain("tasks: 'Proposed tasks'");
     expect(output).not.toMatch(/label:\s*['"]INSIGHT/i);
     expect(output).not.toMatch(/label:\s*['"]Insights['"]/);
     expect(output).toContain('eventsEmptyMessage');
@@ -788,8 +791,9 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('studioResolveAutoSelectedPackId');
     expect(studio).toContain('studioPackIdentity');
     expect(studio).toContain('hasPackIdentity');
-    // Combobox change still drives selection via the store.
-    expect(studio).toMatch(/onChange=\{\(event\) => selectVideo\(event\.target\.value \|\| null\)\}/);
+    // Combobox changes resolve the saved video before updating selection and URL.
+    expect(studio).toContain('selectVideo(video?.id ?? null)');
+    expect(studio).toContain('if (video) setUrl(video.url)');
   });
 });
 

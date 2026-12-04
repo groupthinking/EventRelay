@@ -131,6 +131,8 @@ export interface ExtractedVideoPackSpec {
   spec_json_salvaged?: boolean;
   /** Gate 2 transcript-team evidence (caption chunks analyzed in parallel). */
   transcript_evidence?: TranscriptChunkEvidence[];
+  /** Native captions attached, or none after the watch-page and optional Supadata lookup. */
+  caption_outcome?: 'captions_attached' | 'captions_missing';
   grounded_spec?: GroundedSpecExtraction;
   transcript: {
     language: string | null;
@@ -866,7 +868,11 @@ async function enrichSpecWithTranscriptTeam(
   analyzeChunk: AnalyzeTranscriptChunk,
 ): Promise<ExtractedVideoPackSpec> {
   const captions = await captionsPromise.catch(() => null);
-  if (!captions) return spec;
+  if (!captions) {
+    spec.caption_outcome = 'captions_missing';
+    return spec;
+  }
+  spec.caption_outcome = 'captions_attached';
   spec.transcript.segments = backfillTranscriptSegments(spec.transcript.segments, captions.segments);
   if (!spec.transcript.full_text.trim()) {
     spec.transcript.full_text = captions.transcript;

@@ -122,5 +122,8 @@ Expected:
 - `/` returns the configured security headers.
 - `POST /api/video/pack` returns 202 (processing) or 200 (ready pack);
   `GET /api/video/pack?video_id=…` resolves to the ready pack.
+- A 409 from either pack endpoint means the durable row has a source identity
+  that needs review. Preserve the row; do not retry it as a new extraction or
+  overwrite it until its stored video ID and canonical watch URL are reviewed.
 - `/api/docs` returns a redirect to `/docs/api`, and `/docs/api` renders the
   API reference.
