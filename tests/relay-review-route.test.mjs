@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
-import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,6 +18,8 @@ const modules = {
   'next/server': 'export const NextResponse = {json: (body,init) => Response.json(body,init)};',
   'server-only': 'export {};',
   '@/lib/action-agent': `export const AVAILABLE_TOOL_NAMES=['create_workflow_task','dispatch_agent']; export async function runActionAgent(options){globalThis.__relayRouteTest.calls.push(['model',options]);return {provider:'test-provider',actions:globalThis.__relayRouteTest.actions};} export async function executePreparedActions(options){globalThis.__relayRouteTest.calls.push(['execute',options]);return options.actions.map(x=>({...x,status:'fulfilled'}));}`,
+  '@/lib/workflow-task-store': 'export async function workflowTaskOwner(){return null;} export async function readWorkflowTask(){return null;}',
+  '@/lib/workflow-task-preview': 'export function issueWorkflowTaskPreview(){throw Error("must not issue executable token");} export function verifyWorkflowTaskPreview(){return false;}',
   '@/lib/gemini-client': 'export const hasGeminiKey=()=>true;',
   '@/lib/billing/billing-context': 'export async function resolveTrustedBillingEmail(){return globalThis.__relayRouteTest.identity;}',
   '@/lib/billing/entitlement-store': 'export async function isProSubscriber(){return globalThis.__relayRouteTest.pro;}',
@@ -35,7 +37,7 @@ const { POST } = await import('../apps/web/src/app/api/agents/actions/route.ts')
 const { resolveActionReviewJournal } = await import('../apps/web/src/lib/action-review-journal.mjs');
 const { createLocalReviewBridge } = await import('../apps/web/src/lib/relay-local-review.mjs');
 const action = {tool:'create_workflow_task',input:{title:'Review target'},status:'pending',result:'Prepared for review. No tool has been executed.',isError:false};
-function request(body) { return new Request('http://localhost/api/agents/actions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}); }
+function request(body) { return new Request('http://localhost/api/agents/actions',{method:'POST',headers:{'content-type':'application/json',origin:'http://localhost'},body:JSON.stringify(body)}); }
 const keys = ['RELAY_REVIEW_JOURNAL_MODE','RELAY_REVIEW_STATE_DIRECTORY','RELAY_REVIEW_SCRIPTS_DIRECTORY','RELAY_REVIEW_PYTHON_EXECUTABLE','VERCEL','AWS_LAMBDA_FUNCTION_NAME','K_SERVICE'];
 function reset() {
   for (const key of keys) delete process.env[key];
@@ -95,7 +97,7 @@ test('missing identity/config, invalid mode and serverless hosts fail before mod
 test('journal failure does not fall back to ephemeral success or expose internal paths', async () => {
   reset();const dir=await mkdtemp(join(tmpdir(),'relay-route-'));enable(dir);
   try {
-    process.env.RELAY_REVIEW_PYTHON_EXECUTABLE=join(dir,'nonexistent-private-python');
+    state.actions=[{...action,tool:'unsupported_review_tool'}];
     const response=await POST(request({transcript:'Long enough review transcript'}));const body=await response.json();
     assert.equal(response.status,502);assert.equal(body.success,false);assert.deepEqual(body.actions,[]);
     assert.equal(body.error,'Internal server error');assert.equal(JSON.stringify(body).includes(dir),false);
@@ -120,7 +122,9 @@ test('disabled integration preserves preview and existing execute behavior; body
   let response=await POST(request({transcript:'Long enough review transcript',RELAY_REVIEW_JOURNAL_MODE:'local-review-only'}));
   let body=await response.json();assert.equal(response.status,200);assert.equal(body.localArtifactReceipt,undefined);
   assert.equal(state.calls[0][1].executeTools,false);
-  response=await POST(request({mode:'execute',actions:[action]}));body=await response.json();
+  const nonTaskAction={tool:'dispatch_agent',input:{agentType:'researcher',instruction:'Review source'},status:'pending'};
+  state.pro=true;
+  response=await POST(request({mode:'execute',actions:[nonTaskAction]}));body=await response.json();
   assert.equal(response.status,200);assert.equal(body.provider,'confirmed-plan');assert.equal(body.actions[0].status,'fulfilled');
   assert.equal(state.calls.at(-1)[0],'execute');
   assert.equal((await POST(request(null))).status,400);
@@ -213,5 +217,67 @@ test('direct legacy-key conflicts remain fail-closed and never rewrite old evide
     assert.deepEqual(await readFile(oldPath),oldBytes);
     assert.deepEqual(await bridge.receipt(legacy.taskId),legacy.receipt);
     assert.equal((await readdir(join(dir,'state','artifacts'))).length,1);
+  } finally {reset();await rm(dir,{recursive:true,force:true});}
+});
+
+test('local journal rejects same-site cross-origin simple writes before model generation', async () => {
+  reset();const dir=await mkdtemp(join(tmpdir(),'relay-route-'));enable(dir);
+  try {
+    const response=await POST(new Request('http://localhost/api/agents/actions',{
+      method:'POST',
+      headers:{'content-type':'text/plain',origin:'http://localhost:4000',
+        'sec-fetch-site':'same-site',cookie:'session=authenticated'},
+      body:JSON.stringify({transcript:'Long enough review transcript'}),
+    }));
+    assert.equal(response.status,403);
+    assert.deepEqual(state.calls,[]);
+  } finally {reset();await rm(dir,{recursive:true,force:true});}
+});
+
+test('local journal rejects same-origin non-JSON writes before model generation', async () => {
+  reset();const dir=await mkdtemp(join(tmpdir(),'relay-route-'));enable(dir);
+  try {
+    const response=await POST(new Request('http://localhost/api/agents/actions',{
+      method:'POST',
+      headers:{'content-type':'text/plain',origin:'http://localhost',cookie:'session=authenticated'},
+      body:JSON.stringify({transcript:'Long enough review transcript'}),
+    }));
+    assert.equal(response.status,415);
+    assert.deepEqual(state.calls,[]);
+  } finally {reset();await rm(dir,{recursive:true,force:true});}
+});
+
+test('cookie-free bearer journal request is accepted without an Origin header', async () => {
+  reset();const dir=await mkdtemp(join(tmpdir(),'relay-route-'));enable(dir);
+  try {
+    const response=await POST(new Request('http://localhost/api/agents/actions',{
+      method:'POST',
+      headers:{'content-type':'application/json',authorization:'Be'+'arer '+'local-test-token'},
+      body:JSON.stringify({transcript:'Long enough review transcript'}),
+    }));
+    assert.equal(response.status,200);
+    assert.equal((await response.json()).localArtifactReceipt.artifactVerified,true);
+    assert.deepEqual(state.calls.map(call=>call[0]),['model']);
+  } finally {reset();await rm(dir,{recursive:true,force:true});}
+});
+
+test('invalid local interpreter, harness and state paths fail before model invocation', async () => {
+  reset();const dir=await mkdtemp(join(tmpdir(),'relay-route-'));enable(dir);
+  try {
+    process.env.RELAY_REVIEW_PYTHON_EXECUTABLE=join(dir,'missing-interpreter');
+    assert.equal((await POST(request({transcript:'Long enough review transcript'}))).status,503);
+    assert.deepEqual(state.calls,[]);
+
+    process.env.RELAY_REVIEW_PYTHON_EXECUTABLE=python;
+    process.env.RELAY_REVIEW_SCRIPTS_DIRECTORY=join(dir,'missing-scripts');
+    assert.equal((await POST(request({transcript:'Long enough review transcript'}))).status,503);
+    assert.deepEqual(state.calls,[]);
+
+    process.env.RELAY_REVIEW_SCRIPTS_DIRECTORY=join(root,'scripts');
+    const nonDirectory=join(dir,'file-in-place-of-state');
+    await writeFile(nonDirectory,'not a directory');
+    process.env.RELAY_REVIEW_STATE_DIRECTORY=nonDirectory;
+    assert.equal((await POST(request({transcript:'Long enough review transcript'}))).status,503);
+    assert.deepEqual(state.calls,[]);
   } finally {reset();await rm(dir,{recursive:true,force:true});}
 });
