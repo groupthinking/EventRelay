@@ -41,11 +41,23 @@ jobs:
         run: npm ci
 
       # Surfaces other active agents/automations so this agent skips work they own.
+      # Copilot runs these steps from the default branch against the task's
+      # checkout, which may predate the script; skip instead of failing setup.
       - name: Inventory active agents and automations
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python scripts/ci/agent_inventory.py --out "$RUNNER_TEMP"
+        run: |
+          if [ -f scripts/ci/agent_inventory.py ]; then
+            python scripts/ci/agent_inventory.py --out "$RUNNER_TEMP"
+          else
+            echo "::warning::scripts/ci/agent_inventory.py is not in this checkout; agent inventory unavailable. Update the branch from the default branch to restore it."
+            printf '%s\n' \
+              "# Agent inventory (check before starting work)" \
+              "" \
+              "_Unavailable: this checkout predates scripts/ci/agent_inventory.py._" \
+              > "$RUNNER_TEMP/agent-inventory.md"
+          fi
 
       - name: Expose inventory to the agent
         run: cp "$RUNNER_TEMP/agent-inventory.md" "$GITHUB_WORKSPACE/.agent-inventory.md"
