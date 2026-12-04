@@ -138,10 +138,48 @@ describe('POST /api/transcribe error-code contract', () => {
       expect(body.transcript).toBe('');
       // The human-facing string contract is unchanged.
       expect(body.error).toBe(branch.serviceError);
+      expect(res.headers.get('x-billable-requests')).toBe('0');
       // No provider credential material is introduced by the added fields.
       for (const token of ['sk-proj', 'sk_live', 'org-eventrelay-prod', 'Bearer ']) {
         expect(raw).not.toContain(token);
       }
     });
   }
+
+  it('returns derived_context_only when search text is not a transcript', async () => {
+    vi.mocked(fetchTranscript).mockResolvedValue({
+      success: false,
+      verified: false,
+      transcript: '',
+      derivedContent: 'Chapter notes from the video description.',
+      error: 'No verified transcript was available; only derived context was found.',
+    });
+    const res = await POST(
+      transcribeRequest(JSON.stringify({ url: 'https://www.youtube.com/watch?v=auJzb1D-fag' })),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(206);
+    expect(body.code).toBe('derived_context_only');
+    expect(body.transcript).toBe('');
+    expect(body.derivedContent).toBe('Chapter notes from the video description.');
+    expect(res.headers.get('x-billable-requests')).toBe('0');
+  });
+
+  it('returns verified_transcript and the billable header for a caption hit', async () => {
+    vi.mocked(fetchTranscript).mockResolvedValue({
+      success: true,
+      verified: true,
+      transcript: 'Spoken caption text from the video.',
+      source: 'supadata-native',
+      billableRequests: 1,
+    });
+    const res = await POST(
+      transcribeRequest(JSON.stringify({ url: 'https://www.youtube.com/watch?v=auJzb1D-fag' })),
+    );
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.code).toBe('verified_transcript');
+    expect(body.source).toBe('supadata-native');
+    expect(res.headers.get('x-billable-requests')).toBe('1');
+  });
 });

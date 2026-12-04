@@ -49,9 +49,9 @@ export default function PricingPage() {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--uvai-bg)', color: 'var(--uvai-ink)' }}>
-      <Nav variant="rail" defaultCollapsed={false} />
+      <Nav />
 
-      <main className="w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface)] px-4 py-3">
           <nav aria-label="Breadcrumb" className="text-xs text-[var(--uvai-ink-faint)]">
             <ol className="flex items-center gap-2">
@@ -191,6 +191,14 @@ export default function PricingPage() {
               Hosting, provider usage, security, and operating costs are managed by the deployer.
             </p>
           </article>
+        </section>
+
+        <section aria-labelledby="additional-offers-heading" className="pb-12">
+          <h2 id="additional-offers-heading" className="text-xl">Ship and Maintain</h2>
+          <p className="mt-2 text-sm text-[var(--uvai-ink-soft)]">
+            Ship is a per-job quote. Maintain is $199/mo per live product.
+            These are separate from Workflow Pro; this page does not offer checkout for them.
+          </p>
         </section>
 
         <section className="pb-12">

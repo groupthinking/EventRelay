@@ -22,13 +22,13 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "brace-expansion": "^5.0.13",
+    "brace-expansion": "^5.1.2",
     "eslint": "^9.39.5",
     "jsdom": "^31.0.1",
     "next": "16.4.6",
     "turbo": "^2.11.13",
     "typescript": "6.0.3",
-    "undici": "^8.13.1",
+    "undici": "^8.14.0",
     "vitest": "^5.0.3"
   },
   "overrides": {
@@ -83,15 +83,17 @@
     "vitest@^5.0.0": "^5.0.3",
     "@modelcontextprotocol/sdk": {
       "json-schema-typed": "9.0.0"
-    }
+    },
+    "ws": "^8.23.0",
+    "cross-spawn": "^7.1.2"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "^4.0.152",
+    "@ai-sdk/gateway": "^4.0.158",
     "@google-cloud/text-to-speech": "^7.2.0",
     "@google/genai": "^3.6.1",
     "@opentelemetry/core": "^3.1.1",
-    "@types/node": "^26.6.6",
-    "ai": "^7.0.179",
+    "@types/node": "^26.6.11",
+    "ai": "^7.0.185",
     "chrome-devtools-mcp": "^1.13.0",
     "dotenv": "^18.0.10",
     "openai": "^7.62.0",

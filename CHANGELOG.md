@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Video Pack lookups now report noncanonical durable source identities as conflicts; pack POSTs return 409 without metering or replacing the stored row. Related: #2379.
+- Simplify Home and Studio to YouTube URL -> reviewable tasks: one URL entry, source/results layout, Tasks / Transcript tabs, on-demand chat, and progressively disclosed export/build controls. Unify teal/Inter tokens, retain source and gate checks, and stop inferring pipeline stages from elapsed time. Research, source references and verification procedure: [design system](.superdesign/design-system.md#research-rationale--2026-12-04). Screenshot source: bundled Video Pack `auJzb1D-fag` with its existing provenance hash; no live-extraction claim.
 - Site shell collapse leftovers are gone: the `liveStudio` and `projectWorkspace` flags, the unused `Video.taskEdits` field, and the orphan live-studio helpers and home CSS. `customBadge` stays. Related: #2328.
 - Studio Act review-action leftovers are gone: Tasks & Tools review cards, `studioActionCard`, and the `actionsFromStudioRun` `workflowActions` input. Pack `action_items` still render as Next actions. Related: #2328.
 - Studio dead-code triage (Cut 6): **delete** PackWorkbench / Act UI leftovers / orphaned GitHub PR opener client. Architecture, artifacts, and stack stay on Cut 4 IA (Code & Spec / Tasks & Tools). Do not restore as a parallel first-class shell. Fixture `auJzb1D-fag`. Related: #2880.

@@ -37,6 +37,9 @@ const PUBLIC_API_EXACT = new Set([
   // Exact paths so /api/video, /api/video/generate, and a packs listing stay gated.
   '/api/video/pack',
   '/api/v1/video/pack',
+  // Video Pack MCP. Session-optional like the pack route. The handler requires
+  // EVENTRELAY_API_KEY when that secret is set, and create still passes admission.
+  '/api/mcp',
   // Deterministic sandbox emit from a stored pack (no model work).
   '/api/video/sandbox',
   '/api/v1/video/sandbox',
@@ -183,7 +186,7 @@ function isIdentityPackSurface(pathname: string): boolean {
  * limit) rather than silently widening the budget.
  */
 export function isAiRoute(pathname: string, method: string = 'POST'): boolean {
-  if (pathname === '/api/video/pack' || pathname === '/api/v1/video/pack') {
+  if (pathname === '/api/video/pack' || pathname === '/api/v1/video/pack' || pathname === '/api/mcp') {
     return !new Set(['GET', 'HEAD']).has(method.toUpperCase());
   }
   if (isIdentityPackSurface(pathname)) return false;

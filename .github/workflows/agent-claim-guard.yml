@@ -1,0 +1,51 @@
+name: Agent Claim Guard
+
+# Blocks a PR whose linked issue is claimed (label agent:claimed) by a different agent,
+# so two bots don't both spend on the same issue. A claim is an issue comment containing
+# `<!-- agent-claim: LOGIN -->`.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  claim-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: agent-claim-guard-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Registry covers automated workflows
+        run: python scripts/ci/check_agent_registry.py
+
+      - name: Check issue claims
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          norm() { echo "$1" | tr 'A-Z' 'a-z' | sed -E 's#^app/##; s#\[bot\]$##'; }
+          me=$(norm "$PR_AUTHOR")
+          status=0
+          for n in $(echo "$PR_BODY" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+' | grep -oE '[0-9]+' | sort -u); do
+            labels=$(gh issue view "$n" --json labels --jq '.labels[].name' 2>/dev/null || true)
+            echo "$labels" | grep -qx 'agent:claimed' || continue
+            holder=$(gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" --paginate \
+              --jq '.[].body | capture("agent-claim: (?<l>[^ ]+) -->").l' 2>/dev/null | tail -1)
+            if [ -z "$holder" ]; then
+              echo "::warning::#$n is agent:claimed but has no agent-claim marker; allowing"
+              continue
+            fi
+            if [ "$(norm "$holder")" != "$me" ]; then
+              echo "::error::#$n is claimed by $holder; $PR_AUTHOR should not duplicate it"
+              status=1
+            fi
+          done
+          exit $status

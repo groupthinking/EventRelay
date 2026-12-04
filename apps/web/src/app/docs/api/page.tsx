@@ -21,7 +21,7 @@ type Endpoint = {
 
 const ENDPOINTS: Endpoint[] = [
   { method: 'GET', path: '/api', summary: 'Service descriptor (name, version, status).' },
-  { method: 'POST', path: '/api/transcribe', summary: 'Fetch a transcript for a YouTube URL.', body: '{ "url": "https://youtu.be/..." }' },
+  { method: 'POST', path: '/api/transcribe', summary: 'Fetch a YouTube transcript. code is verified_transcript, derived_context_only, or transcription_unavailable.', body: '{ "url": "https://youtu.be/..." }' },
   { method: 'POST', path: '/api/chat', summary: 'Conversational query over an analyzed video.' },
   { method: 'POST', path: '/api/video/pack', summary: 'Emit a hashed Video Pack from a YouTube URL.', body: '{ "url": "https://www.youtube.com/watch?v=..." }' },
   { method: 'GET', path: '/api/video/pack', summary: 'Poll a pack by video_id or source_hash until ready (202 processing → 200 success).', body: '?video_id=auJzb1D-fag' },
@@ -30,6 +30,7 @@ const ENDPOINTS: Endpoint[] = [
   { method: 'GET', path: '/api/video/assemble', summary: 'Same stored-pack lookup as sandbox plus a planned assembly receipt (file hashes, pinned deps, unresolved requirements). Gates are labeled untested — HTTP does not run npm.' },
   { method: 'POST', path: '/api/video/assemble', summary: 'Planned assembly receipt by paste-URL identity. Requires a ready pack. Does not install, build, or typecheck on the server.', body: '{ "url": "https://www.youtube.com/watch?v=..." }' },
   { method: 'POST', path: '/api/workflows/video-to-actions', summary: 'Start the Studio analysis workflow.', body: '{ "url": "https://www.youtube.com/watch?v=..." }' },
+  { method: 'POST', path: '/api/mcp', summary: 'Video Pack MCP (video_pack_create, video_pack_read). Create uses the same daily admission as POST /api/video/pack.', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' },
 ];
 
 const METHOD_COLOR: Record<Endpoint['method'], string> = {
@@ -94,8 +95,8 @@ ${LAUNCH_CHECKLIST.map((s) => `### ${s.phase}\n${s.items.map((i) => `- [ ] ${i}`
 export default function ApiDocsPage() {
   return (
     <div className="min-h-screen bg-[var(--uvai-bg)] text-[var(--uvai-ink)]">
-      <Nav variant="rail" defaultCollapsed={false} />
-      <main className="w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <Nav />
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface)] px-4 py-3">
           <nav aria-label="Breadcrumb" className="text-xs text-[var(--uvai-ink-faint)]">
             <ol className="flex items-center gap-2">

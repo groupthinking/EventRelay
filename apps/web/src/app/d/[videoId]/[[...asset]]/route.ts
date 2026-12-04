@@ -92,6 +92,15 @@ async function resolveHostedPack(
       store: storeSignal,
     };
   }
+  if (lookup.outcome === 'identity_conflict') {
+    return {
+      resolution: {
+        kind: 'store_error',
+        message: 'Stored Video Pack source identity requires review.',
+      },
+      store: storeSignal,
+    };
+  }
   if (lookup.outcome === 'miss') {
     return { resolution: { kind: 'missing' }, store: storeSignal };
   }

@@ -46,8 +46,8 @@ describe('OneLoopStudio IDE status and transcript', () => {
 
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-status')).toBeTruthy();
-    // Files activity opens Transcript section (rail-only nav).
-    expect(screen.getByTestId('studio-activity-files')).toBeTruthy();
+    expect(screen.queryByTestId('studio-activity-files')).toBeNull();
+    expect(screen.getByTestId('studio-try-sample')).toBeTruthy();
   });
 
   it('names the stored pack in the video pane after a pack exists', async () => {
