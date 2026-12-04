@@ -23,12 +23,12 @@ YouTube is the ingest source. TikTok, Instagram, X, and Facebook URLs are not ac
 ## API (for developers and coding agents)
 
 - [API reference](https://uvai.io/docs/api)
-- `POST https://uvai.io/api/video/pack` with `{"url": "https://www.youtube.com/watch?v=VIDEO_ID"}` starts a Video Pack. A new extraction is subject to quotas: HTTP 402 means the free limit was reached (sign in or upgrade), HTTP 429 means a daily limit or the global daily capacity was reached. An already-extracted pack is returned from cache. No API key is needed.
-- `GET https://uvai.io/api/video/pack?video_id=VIDEO_ID` polls a pack: HTTP 202 while processing, HTTP 200 with the pack when ready
+- `POST https://uvai.io/api/video/pack` with `{"url": "https://www.youtube.com/watch?v=VIDEO_ID"}` starts a Video Pack. A current ready pack is returned from cache; outdated packs can require quota-controlled re-extraction. A new extraction is subject to quotas: HTTP 402 means the free limit was reached (sign in or upgrade); HTTP 429 can mean a daily limit, global daily capacity, or per-minute throttling. Honor `Retry-After` when provided. HTTP 503 can indicate a temporary admission or extraction failure. No API key is needed.
+- `GET https://uvai.io/api/video/pack?video_id=VIDEO_ID` polls a pack: HTTP 202 while processing. Only consume `data` when HTTP 200 has JSON `status: "success"`; HTTP 200 with `status: "error"` reports a stored extraction failure with no pack. HTTP 404 means the pack was not found.
 - `GET https://uvai.io/api` returns the service descriptor (name, version, status)
 - Example: `GET https://uvai.io/api/video/pack?video_id=auJzb1D-fag` returns a cached sample pack
 
-- `POST /api/video/pack` starts or reuses a pack. A new extraction responds `202` with `x-billable-requests: 1` and consumes one daily admission slot. A stored pack responds with `x-billable-requests: 0`.
+- `POST /api/video/pack` starts or reuses a pack. A new extraction responds `202` with `x-billable-requests: 1` and consumes one daily admission slot. A current cached pack responds with `x-billable-requests: 0`.
 - `GET /api/video/pack` reads a pack by `video_id`, `url`, or `source_hash`. `x-billable-requests: 0`.
 - `POST /api/transcribe` fetches a transcript. `code` is `verified_transcript` when captions were acquired, `derived_context_only` (HTTP 206) when only search context was found, or `transcription_unavailable` when nothing usable came back.
 - `POST /api/mcp` is the Video Pack MCP server. Tools: `video_pack_create`, `video_pack_read`. Create uses the same admission gate as `POST /api/video/pack`.

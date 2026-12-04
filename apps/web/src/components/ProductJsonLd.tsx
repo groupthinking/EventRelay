@@ -76,7 +76,7 @@ export default function ProductJsonLd() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(buildProductJsonLd()) }}
+      dangerouslySetInnerHTML={{ __html: JSON.stringify(buildProductJsonLd()).replace(/</g, '\\u003c') }}
     />
   );
 }
