@@ -233,6 +233,17 @@ export default function PricingPage() {
 
         <section className="pb-12">
           <div className="uvai-card p-6 md:p-8" style={{ borderColor: 'var(--uvai-border-strong)' }}>
+            <h2 className="font-display text-xl">Path to production and paying</h2>
+            <ol className="mt-4 space-y-3 text-sm leading-relaxed" style={{ color: 'var(--uvai-ink-soft)' }}>
+              <li><strong style={{ color: 'var(--uvai-ink)' }}>1. Start in Core:</strong> turn a supported YouTube source into a reviewable Video Pack and proposed checks.</li>
+              <li><strong style={{ color: 'var(--uvai-ink)' }}>2. Upgrade to {WORKFLOW_PRO_PRODUCT_NAME}:</strong> unlock confirmed external execution with {workflowProPriceLabel(false)} or {workflowProPriceLabel(true)} checkout.</li>
+              <li><strong style={{ color: 'var(--uvai-ink)' }}>3. Move into Maintain or Ship:</strong> Maintain and Ship are operator-led offers ({'$199/mo'} Maintain, Ship per-job quote), not instant self-serve checkout in this app.</li>
+            </ol>
+          </div>
+        </section>
+
+        <section className="pb-12">
+          <div className="uvai-card p-6 md:p-8" style={{ borderColor: 'var(--uvai-border-strong)' }}>
             <div className="flex items-start gap-4">
               <CreditCard className="mt-1 h-5 w-5 shrink-0" style={{ color: 'var(--uvai-accent)' }} aria-hidden="true" />
               <div>
