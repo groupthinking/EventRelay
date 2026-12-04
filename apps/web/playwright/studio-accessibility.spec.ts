@@ -87,6 +87,20 @@ test('chat drawer opens, traps focus in a dialog and returns focus on Escape', a
   await expect(ask).toBeFocused();
 });
 
+for (const width of [390, 800]) {
+  test(`source player keeps its 16:9 frame without an embed at ${width}px`, async ({ page }) => {
+    await openStudio(page, width);
+    const video = page.getByRole('button', { name: 'Video', exact: true });
+    if (await video.isVisible()) await video.click();
+    // An embed error or an unmounted player leaves the host empty; the frame must not collapse.
+    await page.getByTestId('studio-player').evaluate((host) => host.replaceChildren());
+    const pane = await page.getByTestId('studio-ide-video-pane').boundingBox();
+    const box = await page.locator('.studio-player-frame').boundingBox();
+    expect(pane && box && box.width >= Math.min(pane.width, 720) - 4).toBe(true);
+    expect(box && Math.abs(box.width / box.height - 16 / 9) < 0.05).toBe(true);
+  });
+}
+
 test('Fit to screen keeps the whole player visible and Escape restores focus', async ({ page }) => {
   await openStudio(page, 1280);
   const toggle = page.getByTestId('studio-fit-toggle');

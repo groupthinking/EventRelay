@@ -505,6 +505,40 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-transcript-retry')).toBeTruthy();
   });
 
+  it('shows pack action items mid-run without counting the identity placeholder as transcript', async () => {
+    const { buildIdentityPack } = await import('@/lib/video-pack');
+    const pack = buildIdentityPack('auJzb1D-fag');
+    pack.action_items = [{ id: 'a1', title: 'Mount the camera', description: 'From the setup step.' }];
+    const running: Video = {
+      ...baseVideo,
+      id: 'row-running',
+      status: 'processing',
+      progress: 40,
+      transcript: '',
+      videoPack: {
+        packId: pack.id,
+        videoId: pack.video_id,
+        sourceUrl: pack.source_url,
+        sourceHash: pack.provenance.source_hash,
+        version: pack.version,
+        pack,
+      },
+    };
+    const processVideo = vi.fn(() => {
+      useDashboardStore.setState({ videos: [running], selectedVideoId: running.id });
+      return new Promise<string>(() => {});
+    });
+    useDashboardStore.setState({ videos: [], selectedVideoId: null, processVideo });
+    render(<OneLoopStudio />);
+    fireEvent.change(screen.getByLabelText('YouTube URL'), { target: { value: running.url } });
+    fireEvent.click(screen.getByTestId('studio-ide-run'));
+    await screen.findByTestId('studio-ide-cancel');
+    expect(screen.getByTestId('studio-stage-workspace').getAttribute('data-results')).toBe('true');
+    const steps = screen.getByTestId('studio-extraction-steps');
+    expect(steps.querySelector('[data-step="transcript"]')?.getAttribute('data-state')).toBe('idle');
+    expect(steps.querySelector('[data-step="events"]')?.getAttribute('data-state')).toBe('done');
+  });
+
   it('shows a Stop button while a run is in flight', async () => {
     useDashboardStore.setState({ processVideo: vi.fn(() => new Promise<string>(() => {})) });
     render(<OneLoopStudio />);

@@ -166,7 +166,8 @@ export default function StudioIdeOutput({
     }
   };
 
-  const canDownloadMarkdown = Boolean(pack?.id || resolvedVideoId);
+  // A typed URL alone is not source evidence; export needs a pack or transcript.
+  const canDownloadMarkdown = Boolean(resolvedVideoId && (pack?.id || video?.transcript?.trim()));
   const downloadMarkdownPack = () => {
     if (!canDownloadMarkdown) return;
     const title = video?.title || resolvedVideoId || 'uvai-video-pack';
@@ -214,7 +215,7 @@ export default function StudioIdeOutput({
           onClick={downloadMarkdownPack}
           disabled={!canDownloadMarkdown}
           data-testid="studio-download-md"
-          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Export needs a source video'}
+          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Export needs a Video Pack or transcript'}
           aria-label="Download Markdown pack"
           className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >

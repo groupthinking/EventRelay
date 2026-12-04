@@ -52,7 +52,8 @@
 
 @media (max-width: 960px) {
   .studio-simple-workspace { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 20px; }
-  .studio-simple-source .studio-video-wrap { max-inline-size: 720px; margin-inline: auto; }
+  /* Auto margins stop column-flex stretch; without inline-size the frame collapses when the embed is absent. */
+  .studio-simple-source .studio-video-wrap { max-inline-size: 720px; margin-inline: auto; inline-size: 100%; }
 }
 
 @media (max-width: 599px) {

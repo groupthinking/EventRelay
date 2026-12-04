@@ -500,8 +500,10 @@ export default function OneLoopStudio() {
   const embedErrorText = studioPlayerOverlay('error');
   const shellPack = selected?.videoPack?.pack;
   const eventCount = studioPackExtractedEvents(selected?.videoPack?.pack).length;
+  // An identity-only pack carries a `cite:youtube:<id>` placeholder, not transcript text.
+  const packFullText = shellPack?.transcript?.full_text;
   const packTranscriptText = [
-    shellPack?.transcript?.full_text,
+    packFullText === `cite:youtube:${shellPack?.video_id}` ? '' : packFullText,
     ...(shellPack?.transcript?.segments?.map((segment) => segment.text) ?? []),
   ].map((text) => text?.trim() ?? '').filter(Boolean).join(' ');
   const hasTranscriptEvidence = Boolean(selected?.transcript?.trim()) || packTranscriptText.length > 0;
@@ -1168,7 +1170,7 @@ export default function OneLoopStudio() {
         revealVideoNonce={revealVideoNonce}
         hasSource={Boolean(selected) || transcriptWorking}
         hasPack={Boolean(selected?.videoPack) && !transcriptWorking}
-        hasResults={hasPayload || selected?.status === 'failed' || (!transcriptWorking && Boolean(selected))}
+        hasResults={hasPayload || hasTaskEvidence || selected?.status === 'failed' || (!transcriptWorking && Boolean(selected))}
         activeSection={outputSection}
         emptyPane={<>
           <Film size={32} className="studio-start-icon" aria-hidden="true" />
