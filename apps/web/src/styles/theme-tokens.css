@@ -321,7 +321,7 @@ nav.template-nav {
     border: 0;
     border-radius: 999px;
     background: var(--uvai-accent);
-    color: #ffffff;
+    color: var(--uvai-on-accent);
     cursor: pointer;
     flex-shrink: 0;
     transition: background 150ms ease;

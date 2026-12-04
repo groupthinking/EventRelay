@@ -28,6 +28,8 @@ export type StudioIdeShellProps = {
   activeSection?: StudioOutputSection;
   activityMode?: StudioActivityMode;
   onActivityChange?: (mode: StudioActivityMode) => void;
+  /** Increment to reveal the Video pane on mobile (for example after a seek). */
+  revealVideoNonce?: number;
 };
 
 export default function StudioIdeShell({
@@ -43,10 +45,16 @@ export default function StudioIdeShell({
   activeSection,
   activityMode: controlledActivity,
   onActivityChange,
+  revealVideoNonce = 0,
 }: StudioIdeShellProps) {
   const [uncontrolledActivity, setUncontrolledActivity] = useState<StudioActivityMode>('tools');
   const activityMode = controlledActivity ?? uncontrolledActivity;
   const [mobileSource, setMobileSource] = useState(false);
+  const [seenRevealNonce, setSeenRevealNonce] = useState(revealVideoNonce);
+  if (seenRevealNonce !== revealVideoNonce) {
+    setSeenRevealNonce(revealVideoNonce);
+    setMobileSource(true);
+  }
   const [previousActivity, setPreviousActivity] = useState<StudioActivityMode>('tools');
   const chatDialog = useRef<HTMLDialogElement>(null);
   const chatTrigger = useRef<HTMLButtonElement>(null);

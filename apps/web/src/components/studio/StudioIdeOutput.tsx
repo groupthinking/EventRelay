@@ -166,7 +166,9 @@ export default function StudioIdeOutput({
     }
   };
 
+  const canDownloadMarkdown = Boolean(pack?.id || resolvedVideoId);
   const downloadMarkdownPack = () => {
+    if (!canDownloadMarkdown) return;
     const title = video?.title || resolvedVideoId || 'uvai-video-pack';
     const lines: string[] = [
       `# ${title}`,
@@ -210,10 +212,11 @@ export default function StudioIdeOutput({
         <button
           type="button"
           onClick={downloadMarkdownPack}
+          disabled={!canDownloadMarkdown}
           data-testid="studio-download-md"
-          title="Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT"
+          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Export needs a source video'}
           aria-label="Download Markdown pack"
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)]"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download size={11} aria-hidden="true" />
           <span>.md</span>
@@ -332,7 +335,7 @@ export default function StudioIdeOutput({
           <div data-testid="studio-ide-output-tasks" className="flex flex-col gap-4">
             {showBoundTasks ? <StudioBoundTasks key={video?.id ?? 'empty'} pack={pack} /> : null}
 
-            {!showBoundTasks && actionItems.length > 0 && (
+            {actionItems.length > 0 && (
               <section aria-label="Next actions" data-testid="studio-ide-output-actions" className="flex flex-col gap-3">
                 <p className="px-1 text-xs text-[var(--uvai-ink-soft)]">
                   Suggested next steps, not completed work. Check the transcript before acting;
@@ -364,6 +367,12 @@ export default function StudioIdeOutput({
                   ))}
                 </ul>
               </section>
+            )}
+
+            {!showBoundTasks && actionItems.length === 0 && (
+              <div data-testid="studio-ide-output-tasks-empty">
+                <EmptyNote text={isProcessing || transcriptEta ? 'Tasks will appear here when extraction finishes.' : 'No source-backed tasks were extracted for this video.'} />
+              </div>
             )}
 
             <details className="text-sm text-[var(--uvai-ink-soft)]">

@@ -71,6 +71,8 @@ import StudioIdeOutput, { type OutputSection } from '@/components/studio/StudioI
 import StudioGateReceiptCard from '@/components/studio/StudioGateReceiptCard';
 import StudioPackTimeline from '@/components/studio/StudioPackTimeline';
 import { studioPackTimelineCanSeek } from '@/lib/studio-pack-timeline';
+import { inspectGroundedSpec } from '@/lib/grounded-build-spec';
+import { projectStudioBoundTasks } from '@/lib/studio-bound-tasks';
 import {
   studioOutputSectionForActivity,
   type StudioActivityMode,
@@ -133,6 +135,9 @@ export default function OneLoopStudio() {
   const completedChecks: string[] = [];
   const [preferDirectEmbed, setPreferDirectEmbed] = useState(false);
   const [samplePlayback, setSamplePlayback] = useState(false);
+  const [revealVideoNonce, setRevealVideoNonce] = useState(0);
+  const [fitScreen, setFitScreen] = useState(false);
+  const fitToggleRef = useRef<HTMLButtonElement>(null);
   const [activityMode, setActivityMode] = useState<StudioActivityMode>('tools');
   const [quoteSignal, setQuoteSignal] = useState<{ text: string; timestampSec?: number; nonce: number } | null>(null);
   const [outputSection, setOutputSection] = useState<OutputSection>('tasks');
@@ -428,6 +433,17 @@ export default function OneLoopStudio() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!fitScreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setFitScreen(false);
+      fitToggleRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fitScreen]);
+
   const analyze = (event?: FormEvent) => {
     event?.preventDefault();
     void runAnalysis(url);
@@ -448,7 +464,13 @@ export default function OneLoopStudio() {
   }, [transcriptWorking]);
 
   const videoId = useMemo(() => getYouTubeId(url || selected?.url || ''), [url, selected?.url]);
+  // The card describes the selected source, not whatever is typed in the URL box.
+  const sourceVideoId = useMemo(
+    () => getYouTubeId(selected?.videoPack?.sourceUrl || selected?.url || '') ?? '',
+    [selected?.videoPack?.sourceUrl, selected?.url],
+  );
   const watchHref = useMemo(() => safeYouTubeWatchHref(videoId), [videoId]);
+  const sourceWatchHref = useMemo(() => safeYouTubeWatchHref(sourceVideoId), [sourceVideoId]);
   // Destructure at the hook call so render reads booleans + a callback ref,
   // not properties of an object that also carries refs (react-hooks/refs).
   const {
@@ -476,18 +498,28 @@ export default function OneLoopStudio() {
   const showDirectEmbed = preferDirectEmbed || playerDirect;
   const showErrorCover = !showDirectEmbed && playerPhase === 'error';
   const embedErrorText = studioPlayerOverlay('error');
+  const shellPack = selected?.videoPack?.pack;
   const eventCount = studioPackExtractedEvents(selected?.videoPack?.pack).length;
+  const packTranscriptText = [
+    shellPack?.transcript?.full_text,
+    ...(shellPack?.transcript?.segments?.map((segment) => segment.text) ?? []),
+  ].map((text) => text?.trim() ?? '').filter(Boolean).join(' ');
+  const hasTranscriptEvidence = Boolean(selected?.transcript?.trim()) || packTranscriptText.length > 0;
+  const hasTaskEvidence = Boolean(
+    shellPack?.action_items?.length ||
+      (shellPack ? projectStudioBoundTasks(inspectGroundedSpec(shellPack)).tasks.length : 0),
+  );
   const eventsEmptyMessage = studioEventsEmptyMessage({
     busy: transcriptWorking,
     hasCompletedRun: Boolean(selected && selected.status !== 'processing'),
     eventCount,
-    hasTranscript: Boolean(selected?.transcript?.trim()),
+    hasTranscript: hasTranscriptEvidence,
     hasArchitecture: Boolean(packFormation.architecture),
     artifactCount: packFormation.artifacts.length,
     toolCount: packFormation.tools.length,
   });
   const hasPayload = studioCanExport({
-    transcript: selected?.transcript,
+    transcript: selected?.transcript || packTranscriptText,
     eventCount,
     hasArchitecture: Boolean(packFormation.architecture),
     artifactCount: packFormation.artifacts.length,
@@ -503,12 +535,20 @@ export default function OneLoopStudio() {
     Boolean(videoId || selected),
     { transcript: selected?.transcript, eventCount },
   );
-  const shellPack = selected?.videoPack?.pack;
-  const sampleFrame = selected?.sample ? shellPack?.keyframes?.find((frame) => frame.image_path) : undefined;
   const canSeekActiveVideo = studioPackTimelineCanSeek({
     videoId,
     packVideoId: shellPack?.video_id,
   });
+  const sampleFrame =
+    selected?.sample && canSeekActiveVideo
+      ? shellPack?.keyframes?.find((frame) => frame.image_path)
+      : undefined;
+  // Any seek, including to the start, reveals the player so the cached cover cannot hide it.
+  const seekActive = (seconds: number) => {
+    setSamplePlayback(true);
+    setRevealVideoNonce((n) => n + 1);
+    seekTo(seconds);
+  };
   const exportPkg = async () => {
     const projectLabel = selected ? formatSavedVideoLabel(selected) : 'uvai-project';
     const filename = studioExportFilename(
@@ -872,7 +912,8 @@ export default function OneLoopStudio() {
       {videoId ? (
         <div
           key={videoId}
-          className="relative mx-auto aspect-video w-full overflow-hidden bg-neutral-950"
+          data-fit={fitScreen}
+          className="studio-player-frame relative mx-auto aspect-video w-full overflow-hidden bg-neutral-950"
         >
               {!showDirectEmbed && !playerReady && !playerFailed ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -962,11 +1003,24 @@ export default function OneLoopStudio() {
     </div>
   );
 
+  const fitToggleNode = videoId ? (
+    <button
+      ref={fitToggleRef}
+      type="button"
+      data-testid="studio-fit-toggle"
+      aria-pressed={fitScreen}
+      onClick={() => setFitScreen((value) => !value)}
+      className="uvai-btn self-start text-xs"
+    >
+      {fitScreen ? 'Exit fit to screen (Esc)' : 'Fit to screen'}
+    </button>
+  ) : null;
+
   const timelineNode = shellPack ? (
     <StudioPackTimeline
       pack={shellPack}
       canSeek={canSeekActiveVideo}
-      onSeek={canSeekActiveVideo ? seekTo : undefined}
+      onSeek={canSeekActiveVideo ? seekActive : undefined}
       // Selection-scoped: never scale/playhead from a mismatched URL's player.
       currentTime={canSeekActiveVideo ? playerCurrentTime : 0}
       playerDuration={canSeekActiveVideo ? playerDuration : null}
@@ -982,6 +1036,7 @@ export default function OneLoopStudio() {
         </p>
       )}
       {playerNode}
+      {fitToggleNode}
       {(transcriptWorking || selected?.status === 'failed') && (
         <ol
           data-testid="studio-extraction-steps"
@@ -990,8 +1045,8 @@ export default function OneLoopStudio() {
         >
           {[
             { id: 'pack', label: 'Source identity', received: Boolean(packIdentity) },
-            { id: 'transcript', label: 'Transcript', received: Boolean(selected?.transcript?.trim()) },
-            { id: 'events', label: 'Task proposals', received: Boolean(shellPack?.action_items?.length || shellPack?.grounded_spec) },
+            { id: 'transcript', label: 'Transcript', received: hasTranscriptEvidence },
+            { id: 'events', label: 'Task proposals', received: hasTaskEvidence },
           ].map((step) => {
             const failed = selected?.status === 'failed';
             const stepState = step.received ? 'done' : failed ? 'failed' : 'idle';
@@ -1008,15 +1063,15 @@ export default function OneLoopStudio() {
         <section className="studio-source-meta" aria-label="Source details">
           <h2>{formatSavedVideoLabel(selected)}</h2>
           <p>{transcriptWorking ? 'Receiving evidence. Partial results stay available.' : selected.status === 'failed' ? 'Run incomplete. Review the available evidence or retry.' : 'Review the source before acting on a task.'}</p>
-          {watchHref && <a href={watchHref} target="_blank" rel="noreferrer" data-testid="studio-watch-on-youtube" className="inline-flex min-h-11 items-center text-[var(--uvai-accent-ink)] underline underline-offset-4">Open source on YouTube ↗</a>}
+          {sourceWatchHref && <a href={sourceWatchHref} target="_blank" rel="noreferrer" data-testid="studio-watch-on-youtube" className="inline-flex min-h-11 items-center text-[var(--uvai-accent-ink)] underline underline-offset-4">Open source on YouTube ↗</a>}
           {selected.videoPack && (
             <details>
               <summary className="cursor-pointer content-center">Source details and chapters</summary>
               <dl>
                 <div><dt>Source</dt><dd>{selected.videoPack.sourceUrl}</dd></div>
                 <div><dt>Source hash</dt><dd className="font-mono">{selected.videoPack.sourceHash}</dd></div>
-                <div><dt>Acquisition method</dt><dd>{selected.sample ? 'Cached pipeline response' : 'Unavailable'}</dd></div>
-                <div><dt>Captured at</dt><dd>{selected.sample?.capturedAt || 'Unavailable'}</dd></div>
+                <div><dt>Acquisition method</dt><dd>{selected.sample ? 'Cached pipeline response' : selected.provenance?.acquisitionMethod || 'Unavailable'}</dd></div>
+                <div><dt>{selected.sample ? 'Captured at' : selected.status === 'failed' ? 'Run started at' : 'Acquired at'}</dt><dd>{selected.sample?.capturedAt || selected.provenance?.acquiredAt || 'Unavailable'}</dd></div>
                 <div><dt>Transcript segments</dt><dd>{shellPack?.transcript?.segments?.length ?? 'Unavailable'}</dd></div>
                 <div><dt>Saved</dt><dd>{selected.sample ? 'Cached sample on this device' : 'On this device; not platform history'}</dd></div>
               </dl>
@@ -1024,7 +1079,7 @@ export default function OneLoopStudio() {
               {shellPack?.chapters?.map((chapter, index) => (
                 <button key={`${chapter.topic}-${index}`} type="button" data-testid={`studio-quick-jump-${index}`} disabled={!canSeekActiveVideo}
                   title={canSeekActiveVideo ? `Seek to ${chapter.start}s` : 'Source player does not match this evidence.'}
-                  onClick={() => { if (canSeekActiveVideo) seekTo(chapter.start); }}
+                  onClick={() => { if (canSeekActiveVideo) seekActive(chapter.start); }}
                   className="block w-full py-2 text-left text-[var(--uvai-accent-ink)] disabled:opacity-50">
                   <span className="font-mono">{chapter.start}s</span> · {chapter.topic}
                 </button>
@@ -1044,7 +1099,7 @@ export default function OneLoopStudio() {
       isWorking={transcriptWorking}
       statusText={statusText}
       videoTitle={selected ? formatSavedVideoLabel(selected) : null}
-      onSeek={canSeekActiveVideo ? seekTo : undefined}
+      onSeek={canSeekActiveVideo ? seekActive : undefined}
       quoteSignal={quoteSignal}
       artifactStreamInputs={{
         busy: transcriptWorking,
@@ -1078,11 +1133,11 @@ export default function OneLoopStudio() {
       showTranscriptRetry={showTranscriptRetry}
       onRetryTranscript={() => void runAnalysis(url || selected?.url || '')}
       activeSection={outputSection}
-      onSeek={canSeekActiveVideo ? seekTo : undefined}
-      onQuoteToChat={(text, timestampSec) => {
+      onSeek={canSeekActiveVideo ? seekActive : undefined}
+      onQuoteToChat={selected?.videoPack && !transcriptWorking ? (text, timestampSec) => {
         setQuoteSignal((prev) => ({ text, timestampSec, nonce: (prev?.nonce ?? 0) + 1 }));
         setActivityMode('agents');
-      }}
+      } : undefined}
       specReview={
         selected?.videoPack?.pack ? (
           <GroundedSpecReview
@@ -1091,7 +1146,7 @@ export default function OneLoopStudio() {
             pack={selected.videoPack.pack}
             acknowledgment={selected.specReviewAcknowledgment}
             persistenceAvailable={dashboardPersistenceSucceeded()}
-            onSeek={videoId === selected.videoPack.pack.video_id ? seekTo : undefined}
+            onSeek={videoId === selected.videoPack.pack.video_id ? seekActive : undefined}
             onAcknowledge={(value) => {
               if (useDashboardStore.getState().selectedVideoId !== selected.id) return false;
               updateVideo(selected.id, { specReviewAcknowledgment: value });
@@ -1110,6 +1165,7 @@ export default function OneLoopStudio() {
       <StudioIdeShell
         activityMode={activityMode}
         onActivityChange={handleActivityChange}
+        revealVideoNonce={revealVideoNonce}
         hasSource={Boolean(selected) || transcriptWorking}
         hasPack={Boolean(selected?.videoPack) && !transcriptWorking}
         hasResults={hasPayload || selected?.status === 'failed' || (!transcriptWorking && Boolean(selected))}

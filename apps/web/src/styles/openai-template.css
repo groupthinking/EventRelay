@@ -55,7 +55,7 @@ h1, h2, h3, .font-display { font-family: var(--font-body), sans-serif; font-weig
 .template-source-input .uvai-input { border: 0; box-shadow: none; background: transparent; padding: 8px 4px; font-size: 13px; color: var(--uvai-ink); }
 .template-source-input .uvai-input:focus { outline: none; box-shadow: none; }
 .template-source-icon { color: var(--uvai-ink-faint); flex-shrink: 0; margin-left: 6px; }
-.template-send { height: 36px; width: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 0; background: var(--uvai-accent); color: #ffffff; cursor: pointer; flex-shrink: 0; transition: background 150ms ease; }
+.template-send { height: 36px; width: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 0; background: var(--uvai-accent); color: var(--uvai-on-accent); cursor: pointer; flex-shrink: 0; transition: background 150ms ease; }
 .template-send:hover:not(:disabled) { background: var(--uvai-accent-hover); }
 .template-send:disabled { background: var(--uvai-border-strong); color: var(--uvai-ink-faint); cursor: not-allowed; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--uvai-accent); outline-offset: 3px; }

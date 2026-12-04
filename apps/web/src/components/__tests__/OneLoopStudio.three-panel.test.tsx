@@ -155,6 +155,50 @@ describe('OneLoopStudio IDE shell', () => {
     expect(input.value).toBe('');
   });
 
+  it('dismisses the cached cover on seek and drops it when the URL targets another video', async () => {
+    const { loadSamplePack } = await import('@/lib/sample-pack');
+    const record = loadSamplePack();
+    const pack = record.pack;
+    pack.chapters = [{ start: 0, end: 10, topic: 'Intro', key_points: [] }];
+    useDashboardStore.setState({
+      videos: [{
+        ...baseVideo,
+        url: `https://www.youtube.com/watch?v=${pack.video_id}`,
+        videoPack: record,
+        sample: { label: 'Cached sample', capturedAt: '2026-10-16' },
+      }],
+      selectedVideoId: baseVideo.id,
+    });
+    render(<OneLoopStudio />);
+    const cover = () => screen.queryByLabelText('Play the sample source video');
+    expect(cover()).not.toBeNull();
+    fireEvent.click(screen.getByTestId('studio-quick-jump-0'));
+    expect(seekToMock).toHaveBeenCalledWith(0);
+    expect(cover()).toBeNull();
+  });
+
+  it('does not cover a different video with the sample frame', async () => {
+    const { loadSamplePack } = await import('@/lib/sample-pack');
+    const record = loadSamplePack();
+    const pack = record.pack;
+    useDashboardStore.setState({
+      videos: [{
+        ...baseVideo,
+        url: `https://www.youtube.com/watch?v=${pack.video_id}`,
+        videoPack: record,
+        sample: { label: 'Cached sample', capturedAt: '2026-10-16' },
+      }],
+      selectedVideoId: baseVideo.id,
+    });
+    render(<OneLoopStudio />);
+    fireEvent.change(screen.getByLabelText('YouTube URL'), {
+      target: { value: 'https://www.youtube.com/watch?v=MNNfat_QP0E' },
+    });
+    expect(screen.queryByLabelText('Play the sample source video')).toBeNull();
+    const link = screen.getByTestId('studio-watch-on-youtube') as HTMLAnchorElement;
+    expect(link.href).toContain(pack.video_id);
+  });
+
   it('shows immediate poster backdrop while loading and direct nocookie embed on click or failure', () => {
     render(<OneLoopStudio />);
     const poster = screen.getByTestId('studio-player-poster');
@@ -567,6 +611,22 @@ describe('OneLoopStudio IDE shell', () => {
     expect(spanText).not.toContain('2:46');
     fireEvent.click(chapter);
     expect(seekToMock).not.toHaveBeenCalled();
+  });
+
+  it('useYouTubePlayer keeps a seek requested before the player is ready as the fallback start', async () => {
+    vi.useFakeTimers();
+    const actual = await vi.importActual<typeof import('@/lib/use-youtube-player')>(
+      '@/lib/use-youtube-player',
+    );
+    const { renderHook } = await import('@testing-library/react');
+    const { result } = renderHook(() => actual.useYouTubePlayer('auJzb1D-fag'));
+    const host = document.createElement('div');
+    act(() => { result.current.containerRef(host); });
+    act(() => { result.current.seekTo(7); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+    const iframe = host.querySelector('iframe') as HTMLIFrameElement;
+    expect(iframe.src).toContain('start=7');
+    vi.useRealTimers();
   });
 
   it('useYouTubePlayer lowers stall timeout to 3500ms and mounts nocookie fallback iframe', async () => {
