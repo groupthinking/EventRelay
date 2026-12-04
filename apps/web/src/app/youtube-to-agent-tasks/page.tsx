@@ -11,7 +11,7 @@ import { workflowProPriceLabel } from '@/lib/billing/checkout-config';
 
 const title = 'Turn a YouTube tutorial into tasks a coding agent can run';
 const description =
-  'Paste a YouTube URL and get a Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks that Cursor, Claude Code, or any agent can work from.';
+  'Paste a YouTube URL and get a Video Pack: transcript, chapters, keyframes, and tasks with source links and proposed checks when available.';
 
 export const metadata: Metadata = {
   title,
@@ -42,7 +42,7 @@ const FAQ: readonly FaqItem[] = [
   {
     question: 'Does the API need a key?',
     answer:
-      'The Video Pack endpoints do not take an API key. A video that has already been extracted returns from cache. A new extraction is subject to quotas: HTTP 402 means the free limit was reached (sign in or upgrade), and HTTP 429 means a daily limit or the global daily capacity was reached.',
+      'The Video Pack endpoints do not take an API key. A video that has already been extracted returns from cache. HTTP 402 means the free extraction limit was reached (sign in or upgrade). HTTP 429 can indicate short-window throttling, a daily limit, or global daily capacity. Check the response body and Retry-After before retrying.',
   },
   {
     question: 'Is this the same as uvai.dev?',
@@ -66,9 +66,9 @@ export default function YoutubeToAgentTasksPage() {
           <strong className="text-[var(--uvai-ink)]">Short answer:</strong> paste the YouTube URL
           into <Link className={LINK_CLASS} href="/">UVAI</Link>. It builds a hashed{' '}
           <strong className="text-[var(--uvai-ink)]">Video Pack</strong>: the transcript, chapters,
-          keyframes, and a list of tasks with proposed checks. Each task links back to the moment in
-          the video it came from. You review the tasks in Studio, then export them as JSON or hand
-          them to an agent such as Cursor or Claude Code.
+          keyframes, and a list of tasks. Tasks can include timestamped source links and proposed
+          checks. Review tasks missing citations or checks before execution, then export them as JSON
+          or hand them to an agent such as Cursor or Claude Code.
         </p>
       </header>
 
@@ -83,12 +83,15 @@ export default function YoutubeToAgentTasksPage() {
             <li>
               <strong className="text-[var(--uvai-ink)]">UVAI builds the Video Pack.</strong> It
               contains the transcript, chapters, keyframes, requirements, and action items. The pack
-              carries a source hash, so you can tell which version you worked from.
+              carries a <code>source_hash</code> for source identity, not a content version.
+              When available, <code>grounded_spec.contentHash</code> identifies the specification
+              and cited evidence being reviewed.
             </li>
             <li>
-              <strong className="text-[var(--uvai-ink)]">Review the tasks in Studio.</strong> Each
-              task shows the spoken or visual source with its timestamps, plus an expected output
-              and proposed checks written as given / when / then.
+              <strong className="text-[var(--uvai-ink)]">Review the tasks in Studio.</strong> Tasks
+              can show timestamped spoken or visual sources, expected output, and proposed checks
+              written as given / when / then. Review missing citations and define missing checks
+              before execution.
             </li>
             <li>
               <strong className="text-[var(--uvai-ink)]">Export or dispatch.</strong> Export tasks
@@ -106,16 +109,21 @@ curl -s -X POST https://uvai.io/api/video/pack \\
   -H 'Content-Type: application/json' \\
   -d '{"url":"https://www.youtube.com/watch?v=auJzb1D-fag"}'
 
-# Poll until ready (202 = processing, 200 = ready)
+# Poll (202 = processing; for 200, check JSON status for success or error)
 curl -s "https://uvai.io/api/video/pack?video_id=auJzb1D-fag"`}</code>
           </pre>
           <p className="mt-3 text-sm">
-            A 200 response is <code>{'{"status":"success","data":{...}}'}</code>. The data includes{' '}
+            HTTP 200 can contain <code>status: success</code> with data, or <code>status: error</code>{' '}
+            with <code>ok: false</code> and no data after extraction failure. Check the JSON status
+            before consuming the pack. Successful data includes{' '}
             <code>action_items</code> (<code>ACT-xx</code>), <code>requirements</code> (
             <code>REQ-xx</code>), <code>chapters</code>, <code>keyframes</code>,{' '}
-            <code>transcript</code>, <code>grounded_spec</code> (with acceptance criteria and
-            unresolved items) and <code>provenance</code>. A new extraction can return 402 (free limit
-            reached) or 429 (daily limit or capacity reached). The full endpoint list is in the{' '}
+            <code>transcript</code> and <code>provenance</code>. The optional{' '}
+            <code>grounded_spec</code> contains a specification with acceptance criteria and unresolved
+            items only when it has <code>status: available</code>; it may instead be absent or contain
+            invalid or source-unavailable diagnostics. HTTP 402 indicates the free extraction limit;
+            HTTP 429 can indicate short-window throttling, a daily limit, or daily capacity. Check the
+            response body and <code>Retry-After</code> before retrying. The full endpoint list is in the{' '}
             <Link className={LINK_CLASS} href="/docs/api">API reference</Link>.
           </p>
         </section>
@@ -132,14 +140,14 @@ curl -s "https://uvai.io/api/video/pack?video_id=auJzb1D-fag"`}</code>
               </thead>
               <tbody className="align-top">
                 <tr>
-                  <td className="py-2 pr-4">Tasks linked to timestamps in the source video</td>
+                  <td className="py-2 pr-4">Source timestamps when available; review missing citations</td>
                   <td className="py-2">
                     A promise that anything runs. Checks are shown as &quot;not run&quot; and stay
                     proposed until someone runs them
                   </td>
                 </tr>
                 <tr>
-                  <td className="py-2 pr-4">Proposed checks per task (given / when / then)</td>
+                  <td className="py-2 pr-4">Proposed checks when available; define missing checks</td>
                   <td className="py-2">
                     Proof that the app in the video was recreated, installed, tested, or deployed
                   </td>
@@ -168,7 +176,7 @@ curl -s "https://uvai.io/api/video/pack?video_id=auJzb1D-fag"`}</code>
               compare UVAI with YouExtractor
             </Link>
             . UVAI fits when the output should be work an agent can pick up and you can check:
-            tasks, specs, and proposed checks tied to the video.
+            tasks, specs, and, when available, proposed checks tied to the video.
           </p>
         </section>
 

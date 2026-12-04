@@ -10,7 +10,7 @@ import { workflowProPriceLabel } from '@/lib/billing/checkout-config';
 
 const title = 'UVAI vs YouExtractor: when to use each for YouTube tutorials';
 const description =
-  'YouExtractor rebuilds a tutorial into project files. UVAI turns a video into source-linked tasks with proposed checks for you or your coding agent. A comparison of what each does.';
+  'YouExtractor rebuilds a tutorial into project files. UVAI turns a video into tasks with source links and proposed checks when available. A comparison of what each does.';
 
 export const metadata: Metadata = {
   title,
@@ -35,12 +35,12 @@ const ROWS: readonly { label: string; youextractor: string; uvai: string }[] = [
   {
     label: 'Main output',
     youextractor: 'A project built from the tutorial, delivered as downloadable files',
-    uvai: 'A Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks',
+    uvai: 'A Video Pack: transcript, chapters, keyframes, and tasks with source links and proposed checks when available',
   },
   {
     label: 'Best for',
     youextractor: 'Getting a coding tutorial’s code onto your machine',
-    uvai: 'Turning a video into work an agent can pick up, with checks you can run',
+    uvai: 'Turning a video into work an agent can pick up, with proposed checks when available',
   },
   {
     label: 'Delivery',
@@ -50,7 +50,7 @@ const ROWS: readonly { label: string; youextractor: string; uvai: string }[] = [
   {
     label: 'Models (as stated by each product)',
     youextractor: '“Powered by DeepSeek + Claude 4.5 Sonnet”',
-    uvai: 'Gemini 3.8 Flash through the Vercel AI Gateway (named in the pack provenance)',
+    uvai: 'Gemini 3.8 Flash',
   },
   {
     label: 'Verification',
@@ -79,7 +79,7 @@ const FAQ: readonly FaqItem[] = [
   {
     question: 'Should I use UVAI or YouExtractor?',
     answer:
-      'Use YouExtractor if you want the project files from a coding tutorial as a ZIP or a GitHub push. Use UVAI if you want the video turned into source-linked tasks with proposed checks that you or a coding agent can carry out and verify.',
+      'Use YouExtractor if you want the project files from a coding tutorial as a ZIP or a GitHub push. Use UVAI if you want tasks for you or a coding agent, with source links and proposed checks when available. Review tasks missing citations or checks before execution.',
   },
   {
     question: 'Does UVAI rebuild the code shown in a video?',
@@ -112,9 +112,9 @@ export default function CompareYouExtractorPage() {
           >
             YouExtractor
           </a>
-          . If you want the video turned into source-linked tasks with proposed checks that you or
-          a coding agent can carry out and verify, use UVAI. They solve neighboring problems, and
-          some developers will want both.
+          . If you want tasks for you or a coding agent, with source links and proposed checks when
+          available, use UVAI. Review tasks missing citations or checks before execution. They solve
+          neighboring problems, and some developers will want both.
         </p>
         <p className="mt-3 text-sm text-[var(--uvai-ink-faint)]">
           UVAI is the product we build, so read this with that in mind. The YouExtractor column
@@ -171,10 +171,10 @@ export default function CompareYouExtractorPage() {
           <h2 className={H2_CLASS}>Choose UVAI if</h2>
           <ul className="list-disc space-y-2 pl-6">
             <li>
-              You hand work to a coding agent and want tasks with given / when / then checks, not
-              only code.
+              You hand work to a coding agent and want tasks with given / when / then checks when
+              available, not only code. Review and define missing checks before execution.
             </li>
-            <li>You want every task to point to the timestamp in the video it came from.</li>
+            <li>You want source timestamps when available, and will review tasks missing citations.</li>
             <li>You want to self-host, or call it from your own pipeline through the API.</li>
           </ul>
           <p className="mt-3 text-sm">
