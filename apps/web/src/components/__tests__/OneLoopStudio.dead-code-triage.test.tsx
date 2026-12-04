@@ -74,10 +74,10 @@ describe('Cut 6 dead-code triage', () => {
     expect(screen.queryByRole('button', { name: /^act$/i })).toBeNull();
   });
 
-  it('keeps architecture and artifacts on Code & Spec via activity rail', () => {
+  it('keeps tasks primary and hides advanced tools until a pack exists', () => {
     render(<OneLoopStudio />);
     // Activity rail hosts Code / Tools — not a parallel deliverable tablist.
-    expect(screen.getByTestId('studio-activity-code')).toBeTruthy();
+    expect(screen.queryByTestId('studio-activity-code')).toBeNull();
     expect(screen.getByTestId('studio-activity-tools')).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
   });

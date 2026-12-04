@@ -192,6 +192,26 @@ describe('POST /api/video/pack', () => {
     expect(extractVideoPackSpec).not.toHaveBeenCalled();
   });
 
+  it('returns 409 without overwriting a stored pack with a noncanonical source', async () => {
+    const loaded = await loadPackRoute();
+    const identity = loaded.buildIdentityPack(CANON_A);
+    loaded.seedVideoPackRecordForTests({
+      state: 'processing',
+      video_id: CANON_A,
+      source_url: `https://youtu.be/${CANON_A}`,
+      source_hash: identity.provenance.source_hash,
+      id: identity.id,
+      started_at: new Date().toISOString(),
+    });
+
+    const post = await loaded.POST(postRequest({ video_id: CANON_A }));
+    expect(post.status).toBe(409);
+    expect(loaded.scheduled).toHaveLength(0);
+
+    const get = await loaded.GET(getRequest(`video_id=${CANON_A}`));
+    expect(get.status).toBe(409);
+  });
+
   it('fails closed with a visible error when direct video extract is unavailable', async () => {
     extractVideoPackSpec.mockRejectedValue(
       new VideoPackExtractError(

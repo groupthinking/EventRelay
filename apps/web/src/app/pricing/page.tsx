@@ -49,9 +49,9 @@ export default function PricingPage() {
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--uvai-bg)', color: 'var(--uvai-ink)' }}>
-      <Nav variant="rail" defaultCollapsed={false} />
+      <Nav />
 
-      <main className="w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface)] px-4 py-3">
           <nav aria-label="Breadcrumb" className="text-xs text-[var(--uvai-ink-faint)]">
             <ol className="flex items-center gap-2">
@@ -193,6 +193,14 @@ export default function PricingPage() {
           </article>
         </section>
 
+        <section aria-labelledby="additional-offers-heading" className="pb-12">
+          <h2 id="additional-offers-heading" className="text-xl">Ship and Maintain</h2>
+          <p className="mt-2 text-sm text-[var(--uvai-ink-soft)]">
+            Ship is a per-job quote. Maintain is $199/mo per live product.
+            These are separate from Workflow Pro; this page does not offer checkout for them.
+          </p>
+        </section>
+
         <section className="pb-12">
           <div className="mb-5">
             <h2 className="font-display text-2xl">Verified access boundaries</h2>
@@ -220,6 +228,17 @@ export default function PricingPage() {
                 <div className="p-4 text-center"><Mark value={selfHosted} /></div>
               </div>
             ))}
+          </div>
+        </section>
+
+        <section className="pb-12">
+          <div className="uvai-card p-6 md:p-8" style={{ borderColor: 'var(--uvai-border-strong)' }}>
+            <h2 className="font-display text-xl">Path to production and paying</h2>
+            <ol className="mt-4 space-y-3 text-sm leading-relaxed" style={{ color: 'var(--uvai-ink-soft)' }}>
+              <li><strong style={{ color: 'var(--uvai-ink)' }}>1. Start in Core:</strong> turn a supported YouTube source into a reviewable Video Pack and proposed checks.</li>
+              <li><strong style={{ color: 'var(--uvai-ink)' }}>2. Upgrade to {WORKFLOW_PRO_PRODUCT_NAME}:</strong> unlock confirmed external execution with {workflowProPriceLabel(false)} or {workflowProPriceLabel(true)} checkout.</li>
+              <li><strong style={{ color: 'var(--uvai-ink)' }}>3. Move into Maintain or Ship:</strong> Maintain and Ship are operator-led offers ({'$199/mo'} Maintain, Ship per-job quote), not instant self-serve checkout in this app.</li>
+            </ol>
           </div>
         </section>
 

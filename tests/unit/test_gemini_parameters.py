@@ -66,6 +66,29 @@ def test_python_gateway_payload_policy(monkeypatch, model):
     assert payload["max_tokens"] == 1024
 
 
+def test_python_gateway_defaults_to_gemini_38_and_keeps_legacy_override(monkeypatch):
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    gateway_path = (
+        Path(__file__).parents[2]
+        / "src/youtube_extension/services/ai/vercel_gateway_provider.py"
+    )
+
+    def load_gateway():
+        spec = spec_from_file_location("vercel_gateway_provider_test", gateway_path)
+        assert spec is not None and spec.loader is not None
+        gateway = module_from_spec(spec)
+        spec.loader.exec_module(gateway)
+        return gateway
+
+    with monkeypatch.context() as env:
+        env.delenv("VERCEL_AI_MODEL", raising=False)
+        assert load_gateway().DEFAULT_MODEL == "google/gemini-3.8-flash"
+
+        env.setenv("VERCEL_AI_MODEL", "google/gemini-2.5-flash")
+        assert load_gateway().DEFAULT_MODEL == "google/gemini-2.5-flash"
+
+
 @pytest.mark.parametrize("path", ["src/agents/mcp_tools/build_validator_tool.py", "src/agents/mcp_tools/tri_model_consensus_tool.py"])
 def test_fixed_gemini_3_tool_calls_omit_sampling(path):
     tree = ast.parse((Path(__file__).parents[2] / path).read_text())

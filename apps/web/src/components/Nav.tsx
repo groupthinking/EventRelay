@@ -317,7 +317,7 @@ export default function Nav({
         <Link href="/" className="flex shrink-0 items-center gap-2">
           <div
             className="w-8 h-8 rounded-lg flex items-center justify-center text-white font-semibold text-sm"
-            style={{ background: 'var(--uvai-accent)' }}
+            style={{ background: 'var(--uvai-accent)', color: 'var(--uvai-on-accent)' }}
           >
             <Film size={18} aria-hidden="true" />
           </div>
