@@ -4,6 +4,7 @@ import { SITE_URL } from '@/lib/site';
 export const SITEMAP_ROUTES = [
   '',
   '/studio',
+  '/projects',
   '/pricing',
   '/docs/api',
   '/privacy',

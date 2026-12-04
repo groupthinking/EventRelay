@@ -15,7 +15,7 @@ const llmsTxt = readFileSync(join(process.cwd(), 'public', 'llms.txt'), 'utf8');
 describe('sitemap', () => {
   it('lists the public routes that exist as pages', () => {
     const urls = sitemap().map((entry) => entry.url);
-    for (const path of ['', '/studio', '/pricing', '/docs/api', '/privacy', '/terms']) {
+    for (const path of ['', '/studio', '/projects', '/pricing', '/docs/api', '/privacy', '/terms']) {
       expect(urls).toContain(`https://uvai.io${path}`);
     }
     expect(urls).toHaveLength(SITEMAP_ROUTES.length);
