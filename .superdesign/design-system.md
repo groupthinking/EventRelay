@@ -12,20 +12,21 @@ UVAI is a serious video-intelligence workbench, not a generic AI chat surface. I
 - Verified/healthy: green `#22c55e`.
 - Needs review/degraded: amber `#facc15`.
 - Failed/blocked: red `#ef4444`.
-- Text: white for primary, 70% white for secondary, 40–50% white for tertiary. Never use low-opacity text for critical state.
+- Text: white for primary, `#bdc8d8` for secondary, `#93a4b8` for tertiary. Never use low-opacity text for critical state.
+- Light mode uses teal `#0f766e` with white button text. Dark mode uses dark `#042f2e` button text on teal. High-contrast overrides preserve the same color roles.
 
 ## Typography
 
-- Headings: Space Grotesk, backed by Inter/system sans.
-- Body and controls: Inter.
+- Headings, body and controls: Inter, backed by system sans. One type family for the product; no editorial serif or additional display font.
 - Transcript timestamps, run IDs, sources, checksums, and agent traces: JetBrains Mono.
 - Use compact uppercase labels only for metadata; do not uppercase prose.
+- Fonts are self-hosted in `apps/web/src/app/fonts/` from the official `rsms/inter` and `JetBrains/JetBrainsMono` distributions, with adjacent SIL Open Font Licenses. Builds and rendering do not depend on access to Google Fonts.
 
 ## Geometry and density
 
 - App shell radius: 12–16px. Compact evidence rows: 8–10px. Pill radius is reserved for short statuses and filters.
-- Desktop workspace is a three-region evidence canvas: transcript/source rail, video/evidence stage, analysis/action rail.
-- Mobile uses explicit accessible tabs; do not rely on global descendant selectors to rearrange layout.
+- Desktop workspace has two regions: source video on the left, Tasks / Transcript on the right. No activity rail or always-open chat column.
+- At half-screen widths the source stacks above the results. Mobile has explicit Video / Results controls; result tabs support arrow keys, Home and End. Do not rely on global descendant selectors to rearrange layout.
 - Default control target is at least 44px on touch surfaces.
 
 ## Core component states
@@ -41,6 +42,8 @@ Show source URL/domain, acquisition method, fetched-at timestamp, segment count,
 ### PipelineStage
 
 Show factual run state, elapsed time, and error/retry information. A stage may be `complete` only when its declared output contract validates. Never animate fake progress.
+
+The Studio receipt list says `Received`, `Waiting` or `Unavailable` based on actual fields. Elapsed time and percentage never advance a stage. The bundled sample is explicitly a cached replay, not live extraction.
 
 ### TranscriptSegment
 
@@ -67,5 +70,34 @@ Show verified source timestamp, text, and confidence/source metadata when availa
 - Tokens: `apps/web/src/app/globals.css`, `apps/web/tailwind.config.js`.
 - Primitives: `apps/web/src/components/ui/`.
 - Shell: `apps/web/src/components/Nav.tsx` and landing navigation/footer.
-- Workspace: `DashboardCanvasView.tsx`, `VideoCanvasStage.tsx`, and `dashboard/panels.tsx`.
-- Complete source/context inventory: `.superdesign/init/`.
+- Landing: `apps/web/src/app/page.tsx`, `components/home/HomePasteForm.tsx`, `styles/home-simple.css`.
+- Workspace: `apps/web/src/components/OneLoopStudio.tsx`, `components/studio/StudioIdeShell.tsx`, `StudioIdeOutput.tsx`, `StudioBoundTasks.tsx`, and `styles/studio-simple.css` (component/style paths relative to `apps/web/src/`).
+- Source/context inventory: `.superdesign/init/` is historical; the implementation anchors above supersede its retired workspace references.
+
+## Progressive disclosure
+
+1. Landing: one promise, one YouTube field, Get tasks, and an actual Studio screenshot of the cached sample. Pricing and checkout belong to `/pricing`.
+2. Empty Studio: one URL field and Try sample. No result columns, status badges, preflight or export controls before source evidence exists.
+3. Running: video, elapsed time, factual evidence receipts and Stop. Keep partial evidence and errors visible.
+4. Results: Tasks / Transcript, source details and Export. Source-linked proposals are not verified execution. Missing task citations remain needs-review, not invented timestamps.
+5. Chat opens in a native modal drawer, preserving the underlying video and results. Escape / Close restore focus; quotations open the same drawer. Chat is not another URL entry point.
+6. Code, checks, hosted preview and build preflight remain available behind explicit Advanced / Build options controls after a pack exists. Existing entitlement and G.A.T.E. checks still apply.
+
+## Research rationale — 2026-12-04
+
+The opportunity is **tutorial to reviewable next steps**, not another generic summary or a claim that timestamps alone are unique.
+
+- [Google's NotebookLM announcement (2024-09-26)](https://blog.google/innovation-and-ai/products/notebooklm-audio-video-sources/) already documents public YouTube inputs, transcript-linked citations and an embedded player. Source inspection is baseline competition.
+- [Eightify's official product page](https://eightify.app/nl/) markets quick YouTube summaries and timestamp navigation. Competing only on summarization or time saved is weak differentiation.
+- [Scribe's funding announcement (2025-11-12)](https://scribe.com/library/scribe-raises-series-c) reports over 5 million users and 10 million documented workflows. [TechCrunch (2025-11-10)](https://techcrunch.com/2025/11/10/scribe-hits-1-3b-valuation-as-it-moves-to-show-where-ai-will-actually-pay-off/) reports 78,000 paying organizations, based on company figures. This supports demand for actionable workflow documentation, not independently audited demand for UVAI or YouTube-to-code.
+- [Tango's plan update (2026-12-02)](https://www.tango.ai/blog/more-tango-on-every-plan) describes guided workflows and transcription. It is an adjacent alternative for documenting a process while performing it, rather than starting with someone else's tutorial.
+
+Initial target hypothesis: builders and operations teams turning tutorials into repeatable work. UVAI should foreground proposed tasks, their source limitations and export, then reveal execution tooling only when useful. Preserve existing pricing; no competitor pricing or new SKU is inferred here.
+
+Demand for this exact product and willingness to pay remain unproven. Validate with observed URL-to-first-useful-task completion, citation inspection, successful export, repeat use and paid conversion; do not substitute funding, broad AI adoption or vendor user counts for product-market fit. No numeric success probability is supported by this research.
+
+The supplied Notion brief could not be retrieved from this environment (DNS failure on both `app.notion.com` and `www.notion.so`); its contents were not used or inferred.
+
+### Visual verification procedure
+
+Use the bundled sample, visibly labelled as cached, to exercise empty, replaying, complete and failed/partial states without paid model calls. Check Tasks / Transcript, source seeking, drawer focus/Escape, existing export and preflight gating. Record a continuous full-page, multi-route walkthrough of `/`, `/studio`, `/pricing`, `/docs/api` at 720x900, 1440x900 and 1920x1080 in dark/light modes, plus mobile and high contrast. Capture `public/studio-preview.webp` from the actual rendered sample, not a fabricated dashboard. Keep recordings in session artifacts rather than the application bundle.

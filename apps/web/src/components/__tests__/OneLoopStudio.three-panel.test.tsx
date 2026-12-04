@@ -5,9 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OneLoopStudio from '@/components/OneLoopStudio';
 import { useDashboardStore, type Video } from '@/store/dashboard-store';
 
+const route = vi.hoisted(() => ({ query: '' }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => new URLSearchParams(route.query),
 }));
 vi.mock('@/components/Nav', () => ({ default: () => null }));
 const seekToMock = vi.fn();
@@ -49,8 +50,10 @@ const baseVideo: Video = {
   progress: 100,
   transcript: 'Enough transcript text for analysis ready state in Studio tests.',
 };
+const originalProcessVideo = useDashboardStore.getState().processVideo;
 
 beforeEach(() => {
+  route.query = '';
   vi.stubGlobal('React', React);
   playerBridge.useActual = false;
   playerBridge.actual = null;
@@ -72,12 +75,30 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useDashboardStore.setState({ processVideo: originalProcessVideo });
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('OneLoopStudio IDE shell', () => {
-  it('renders the streamlined IDE shell with Analyze, Ship this, and no duplicate toolbar bloat', () => {
+  it('keeps URL handoff running through Strict Mode and aborts on a real unmount', async () => {
+    route.query = `video=${encodeURIComponent(baseVideo.url)}`;
+    const processVideo = vi.fn<typeof originalProcessVideo>((_url, options) => new Promise(resolve => {
+      options?.signal?.addEventListener('abort', () => resolve(baseVideo.id), { once: true });
+    }));
+    useDashboardStore.setState({ videos: [], selectedVideoId: null, processVideo });
+    const view = render(<React.StrictMode><OneLoopStudio /></React.StrictMode>);
+    await act(async () => { await Promise.resolve(); });
+    expect(processVideo).toHaveBeenCalledTimes(1);
+    const signal = processVideo.mock.calls[0][1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    view.unmount();
+    await act(async () => { await Promise.resolve(); });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('keeps task retrieval visible but hides export and preflight until a pack exists', () => {
     render(<OneLoopStudio />);
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-toolbar')).toBeTruthy();
@@ -86,15 +107,19 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-ide-output-pane')).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-splitter-left')).toBeNull();
     expect(screen.queryByTestId('studio-ide-splitter-right')).toBeNull();
-    expect(screen.getByTestId('studio-ide-run').textContent?.trim()).toBe('Analyze');
-    expect(screen.getByTestId('studio-ide-ship').textContent?.trim()).toBe('Ship this');
+    expect(screen.getByTestId('studio-ide-run').textContent?.trim()).toBe('Get tasks');
+    expect(screen.queryByTestId('studio-ide-ship')).toBeNull();
+    expect(screen.queryByTestId('studio-deploy-button')).toBeNull();
     expect(screen.queryByTestId('studio-act-button')).toBeNull();
     expect(screen.queryByTestId('studio-build-live-button')).toBeNull();
     expect(screen.queryByTestId('studio-ide-delete-pack')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sample' })).toBeNull();
   });
 
-  it('offers Try sample inside the empty video frame and loads the fixture URL', () => {
+  it('starts a labelled cached sample from the empty state without a live extraction', async () => {
+    vi.useFakeTimers();
+    const processVideo = vi.fn();
+    useDashboardStore.setState({ processVideo });
     useDashboardStore.setState({ videos: [], selectedVideoId: null });
     render(<OneLoopStudio />);
     const sampleBtn = screen.getByTestId('studio-try-sample');
@@ -102,9 +127,32 @@ describe('OneLoopStudio IDE shell', () => {
     expect((screen.getByLabelText('YouTube URL') as HTMLInputElement).value).toBe(
       'https://www.youtube.com/watch?v=auJzb1D-fag',
     );
-    expect(screen.getByTestId('studio-player-poster').getAttribute('src')).toBe(
-      'https://i.ytimg.com/vi/auJzb1D-fag/hqdefault.jpg',
-    );
+    expect(screen.getByTestId('studio-sample-notice').textContent).toContain('not a live extraction');
+    expect(screen.getByTestId('studio-ide-status').textContent).toContain('cached sample');
+    await act(async () => { await vi.advanceTimersByTimeAsync(12000); });
+    expect(screen.getByTestId('studio-ide-status').textContent).toContain('Sample ready');
+    expect(processVideo).not.toHaveBeenCalled();
+    expect(screen.getByTestId('studio-ide-ship').textContent).toContain('Export');
+  });
+
+  it('identifies restored samples above both mobile panels and restores their editable URL', async () => {
+    const { loadSamplePack } = await import('@/lib/sample-pack');
+    useDashboardStore.setState({
+      videos: [{
+        ...baseVideo,
+        videoPack: loadSamplePack(),
+        sample: { label: 'Cached sample', capturedAt: '2026-10-16' },
+      }],
+      selectedVideoId: baseVideo.id,
+    });
+    render(<OneLoopStudio />);
+    const input = screen.getByLabelText('YouTube URL') as HTMLInputElement;
+    expect(input.value).toBe(baseVideo.url);
+    const status = screen.getByTestId('studio-ide-status');
+    expect(status.textContent).toContain('Cached replay, not live extraction or executed work');
+    expect(status.closest('[data-testid="studio-ide-toolbar"]')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
   });
 
   it('shows immediate poster backdrop while loading and direct nocookie embed on click or failure', () => {
@@ -305,10 +353,12 @@ describe('OneLoopStudio IDE shell', () => {
     });
     fireEvent.change(savedSelect, { target: { value: 'complete-pack' } });
     expect(screen.queryByTestId('studio-transcript-retry')).toBeNull();
+    expect((screen.getByLabelText('YouTube URL') as HTMLInputElement).value).toBe(completePackVideo.url);
 
     // Select failed pack again, then start a new Analyze run -> error clears immediately.
     fireEvent.change(savedSelect, { target: { value: 'failed-pack' } });
     expect(screen.getByTestId('studio-transcript-retry')).toBeTruthy();
+    expect((screen.getByLabelText('YouTube URL') as HTMLInputElement).value).toBe(failedPackVideo.url);
     const pendingProcess = vi.fn(() => new Promise<string>(() => {}));
     useDashboardStore.setState({ processVideo: pendingProcess });
     fireEvent.change(screen.getByLabelText('YouTube URL'), {
@@ -319,7 +369,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(await screen.findByTestId('studio-ide-cancel')).toBeTruthy();
   });
 
-  it('renders wrapped singularized metric pills and Ready badge without overflow', async () => {
+  it('keeps source identity inspectable without redundant metrics or a verified badge', async () => {
     const { reviewPackFixture } = await import('@/test/grounded-spec-fixture');
     const pack = reviewPackFixture();
     pack.action_items = [{ id: 'a1', title: 'Action 1', description: 'Do 1', type: 'step' }];
@@ -346,11 +396,10 @@ describe('OneLoopStudio IDE shell', () => {
 
     render(<OneLoopStudio />);
     const videoPane = screen.getByTestId('studio-ide-video-pane');
-    expect(videoPane.textContent).toContain('1 action');
-    expect(videoPane.textContent).toContain('1 tool');
-    expect(videoPane.textContent).toContain('1 code file');
-    expect(videoPane.textContent).toContain('154 words');
-    expect(videoPane.textContent).toContain('Ready');
+    expect(videoPane.textContent).toContain(pack.provenance.source_hash);
+    expect(videoPane.textContent).toContain('Review the source before acting');
+    expect(videoPane.textContent).toContain('not platform history');
+    expect(screen.queryByTestId('studio-stage-plane')).toBeNull();
   });
 
   it('shows the stack in a pack with tools in Tasks & Tools and renders chat + output panes', async () => {
@@ -383,7 +432,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-proposed-tool-card').textContent).toMatch(/Workflow API/);
     const ship = screen.getByTestId('studio-ide-ship') as HTMLButtonElement;
     expect(ship.disabled).toBe(false);
-    expect(ship.textContent?.trim()).toBe('Ship this');
+    expect(ship.textContent?.trim()).toBe('Export');
     expect(ship.getAttribute('title')).toMatch(/not a production hold/i);
   });
 
@@ -408,12 +457,14 @@ describe('OneLoopStudio IDE shell', () => {
   });
 
   it('shows a Stop button while a run is in flight', async () => {
+    useDashboardStore.setState({ processVideo: vi.fn(() => new Promise<string>(() => {})) });
     render(<OneLoopStudio />);
     const input = screen.getByLabelText('YouTube URL');
     fireEvent.change(input, { target: { value: 'https://www.youtube.com/watch?v=auJzb1D-fag' } });
     fireEvent.click(screen.getByTestId('studio-ide-run'));
     const stopBtn = await screen.findByTestId('studio-ide-cancel');
     expect(stopBtn.textContent?.trim()).toBe('Stop');
+    fireEvent.click(stopBtn);
   });
 
   it('disables Quick jump chapters when the URL input changes to another video', async () => {
