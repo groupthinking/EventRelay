@@ -1,7 +1,74 @@
 import json
+import os
 import subprocess
+import sys
+from pathlib import Path
+
+import yaml
 
 from scripts.ci import agent_inventory
+
+SETUP_STEPS = (
+    Path(__file__).resolve().parents[2] / ".github/workflows/copilot-setup-steps.yml"
+)
+INVENTORY_STEP = "Inventory active agents and automations"
+EXPOSE_STEP = "Expose inventory to the agent"
+
+
+def _run_setup_step(tmp_path, workspace, name):
+    """Run one copilot-setup-steps shell step the way the Copilot runner does."""
+    steps = yaml.safe_load(SETUP_STEPS.read_text())["jobs"]["copilot-setup-steps"][
+        "steps"
+    ]
+    step = next(step for step in steps if step.get("name") == name)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    if not (bin_dir / "python").exists():
+        (bin_dir / "python").symlink_to(sys.executable)
+    runner_temp = tmp_path / "runner-temp"
+    runner_temp.mkdir(exist_ok=True)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}",
+        "RUNNER_TEMP": str(runner_temp),
+        "GITHUB_WORKSPACE": str(workspace),
+    }
+    return subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", step["run"]],
+        cwd=workspace,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_setup_steps_tolerate_checkout_that_predates_inventory_script(tmp_path):
+    # Copilot runs the default branch's setup steps against the PR head, which
+    # may be a branch created before scripts/ci/agent_inventory.py existed.
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    inventory_step = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+    expose_step = _run_setup_step(tmp_path, workspace, EXPOSE_STEP)
+
+    assert inventory_step.returncode == 0, inventory_step.stderr
+    assert "::warning::" in inventory_step.stdout
+    assert expose_step.returncode == 0, expose_step.stderr
+    inventory = (workspace / ".agent-inventory.md").read_text()
+    assert inventory.startswith("# Agent inventory")
+    assert "unavailable" in inventory.lower()
+
+
+def test_setup_steps_still_fail_when_inventory_script_errors(tmp_path):
+    workspace = tmp_path / "workspace"
+    script = workspace / "scripts" / "ci" / "agent_inventory.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("raise SystemExit(3)\n")
+
+    result = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+
+    assert result.returncode == 3
 
 
 def test_workflow_footprint_reads_quoted_keys_and_only_event_keys(
