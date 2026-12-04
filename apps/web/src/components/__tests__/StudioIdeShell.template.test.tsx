@@ -1,193 +1,91 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 
+beforeEach(() => {
+  Object.defineProperties(HTMLDialogElement.prototype, {
+    showModal: { configurable: true, value: function (this: HTMLDialogElement) { this.open = true; } },
+    close: { configurable: true, value: function (this: HTMLDialogElement) { this.open = false; } },
+  });
+});
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
-describe('Hybrid D Studio stage shell (Cut 1)', () => {
-  it('renders activity rail, dominant stage, and Agents context by default', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={<span>Run controls</span>}
-        videoPane={<p>Source evidence</p>}
-        chatPane={<input aria-label="Draft" defaultValue="" />}
-        outputPane={<p>Deliverables</p>}
-      />,
-    );
+function renderWorkspace() {
+  return render(<StudioIdeShell
+    hasPack
+    toolbar={<input aria-label="YouTube URL" />}
+    videoPane={<div data-testid="fixture-player">Source</div>}
+    chatPane={<input aria-label="Chat draft" />}
+    outputPane={<p>Results</p>}
+  />);
+}
 
-    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
-    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
-    expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
-    expect(screen.getByTestId('studio-context-rail')).toBeTruthy();
-    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(false);
-    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(true);
-    expect(screen.getByTestId('studio-activity-video').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByTestId('studio-stage-plane').textContent).toMatch(/proposed/i);
+describe('Studio result navigation and drawer', () => {
+  it('supports arrow keys, Home and End with selection and focus in sync', () => {
+    renderWorkspace();
+    const tasks = screen.getByRole('tab', { name: 'Tasks' });
+    const transcript = screen.getByRole('tab', { name: 'Transcript' });
+    fireEvent.keyDown(tasks, { key: 'ArrowRight' });
+    expect(transcript.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(transcript);
+    fireEvent.keyDown(transcript, { key: 'Home' });
+    expect(document.activeElement).toBe(tasks);
+    fireEvent.keyDown(tasks, { key: 'End' });
+    expect(document.activeElement).toBe(transcript);
   });
 
-  it('switches activity modes between Agents chat and Tools output without losing draft', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={<span>Run controls</span>}
-        videoPane={<p>Source evidence</p>}
-        chatPane={<input aria-label="Draft" defaultValue="" />}
-        outputPane={<p>Deliverables</p>}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText('Draft'), {
-      target: { value: 'Which step is unclear?' },
-    });
-    fireEvent.click(screen.getByTestId('studio-activity-tools'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
-    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
-    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
-
-    fireEvent.click(screen.getByTestId('studio-activity-agents'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('agents');
-    expect((screen.getByLabelText('Draft') as HTMLInputElement).value).toBe(
-      'Which step is unclear?',
-    );
+  it('preserves the source, selected result and draft across drawer close/reopen', () => {
+    renderWorkspace();
+    const player = screen.getByTestId('fixture-player');
+    fireEvent.click(screen.getByRole('tab', { name: 'Transcript' }));
+    const trigger = screen.getByRole('button', { name: 'Ask about this video' });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Ask about this video' });
+    fireEvent.change(screen.getByLabelText('Chat draft'), { target: { value: 'Explain this step' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
+    expect(dialog.hasAttribute('open')).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.getByRole('tab', { name: 'Transcript' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('fixture-player')).toBe(player);
+    fireEvent.click(trigger);
+    expect((screen.getByLabelText('Chat draft') as HTMLInputElement).value).toBe('Explain this step');
+    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
+    expect(dialog.hasAttribute('open')).toBe(false);
+    expect(document.activeElement).toBe(trigger);
   });
 
-  it('collapses and restores the context rail', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<p>Source</p>}
-        chatPane={<p>Chat</p>}
-        outputPane={<p>Files</p>}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('studio-context-collapse'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.contextCollapsed).toBe('true');
-    expect(screen.getByTestId('studio-context-rail').dataset.collapsed).toBe('true');
-    fireEvent.click(screen.getByTestId('studio-context-restore'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.contextCollapsed).toBeUndefined();
+  it('uses explicit mobile source/results controls without unmounting the player', () => {
+    renderWorkspace();
+    const player = screen.getByTestId('fixture-player');
+    fireEvent.click(screen.getByRole('button', { name: 'Video' }));
+    expect(screen.getByTestId('studio-ide-video-pane').dataset.mobileHidden).toBe('false');
+    expect(screen.getByTestId('studio-ide-output-pane').dataset.mobileHidden).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+    expect(screen.getByTestId('fixture-player')).toBe(player);
+    expect(screen.getByTestId('studio-ide-output-pane').dataset.mobileHidden).toBe('false');
   });
 
-  it('switches source/chat/output mobile tabs with keyboard', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<p>Source</p>}
-        chatPane={<p>Chat</p>}
-        outputPane={<p>Files</p>}
-      />,
-    );
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Source' }), { key: 'ArrowRight' });
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('chat');
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('agents');
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Conversation' }));
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Conversation' }), { key: 'End' });
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Deliverables' }), { key: 'Home' });
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('video');
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('video');
-  });
-
-  it('keeps one main landmark containing stage and context panels', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<p>Source</p>}
-        chatPane={<p>Chat</p>}
-        outputPane={<p>Files</p>}
-      />,
-    );
-
-    const main = screen.getByRole('main');
-    expect(screen.getAllByRole('main')).toHaveLength(1);
-    expect(main.contains(screen.getByTestId('studio-ide-video-pane'))).toBe(true);
-    expect(main.contains(screen.getByTestId('studio-activity-rail'))).toBe(true);
-    expect(main.contains(screen.getByTestId('studio-context-rail'))).toBe(true);
-  });
-
-  it('omits vertical drag splitters in the stage shell', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={<span>Controls</span>}
-        videoPane={<p>Source</p>}
-        chatPane={<p>Chat</p>}
-        outputPane={<p>Files</p>}
-        detailsRail={<p>Rail metadata</p>}
-      />,
-    );
-    expect(screen.queryByTestId('studio-ide-splitter-left')).toBeNull();
-    expect(screen.queryByTestId('studio-ide-splitter-right')).toBeNull();
-    expect(screen.getByTestId('studio-ide-details-rail')).toBeTruthy();
-    expect(screen.getByRole('main').dataset.detailsRail).toBe('true');
-  });
-
-  it('derives the mobile pane from an activity rail click', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<p>Source</p>}
-        chatPane={<p>Chat</p>}
-        outputPane={<p>Files</p>}
-      />,
-    );
-    fireEvent.click(screen.getByTestId('studio-activity-code'));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('code');
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
-    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
-  });
-
-  it('reveals Deliverables from the mobile tab and lands on Tools', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<p>Source</p>}
-        chatPane={<p>Chat</p>}
-        outputPane={<p>Deliverables body</p>}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
-    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
-    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
-    expect(screen.getByTestId('studio-ide-output-pane').textContent).toContain(
-      'Deliverables body',
-    );
-  });
-
-  it('locks Hybrid D stage-dominant grid CSS (not conversation-left split)', () => {
-    const shellSource = readFileSync(
-      join(process.cwd(), 'src/components/studio/StudioIdeShell.tsx'),
-      'utf8',
-    );
-    const cssSource = readFileSync(
-      join(process.cwd(), 'src/styles/studio-workbench.css'),
-      'utf8',
-    );
-    expect(shellSource).toContain('data-shell="hybrid-d"');
-    expect(shellSource).toContain('studio-activity-rail');
-    const templateCss = readFileSync(join(process.cwd(), 'src/styles/openai-template.css'), 'utf8');
-    expect(cssSource).toContain('minmax(0, 1.45fr)');
-    expect(cssSource).toContain('studio-activity-rail');
-    expect(cssSource).not.toContain('minmax(290px, 0.9fr)');
-    expect(cssSource).not.toContain('font-size: 72px');
-    expect(cssSource).not.toMatch(/studio-ide-(?:chat|output)-pane'\]\[hidden\]/);
-    expect(templateCss).not.toMatch(/studio-ide-(?:chat|output)-pane'\]\[hidden\]/);
+  it('returns focus to the quotation that opened chat, not a different control', () => {
+    function QuotationWorkspace() {
+      const [activity, setActivity] = React.useState<'files' | 'agents'>('files');
+      return <StudioIdeShell hasPack activityMode={activity} activeSection="transcript"
+        onActivityChange={(mode) => setActivity(mode === 'agents' ? 'agents' : 'files')}
+        toolbar={null} videoPane={null} chatPane={<input aria-label="Chat draft" />}
+        outputPane={<button onClick={() => setActivity('agents')}>Quote transcript</button>} />;
+    }
+    render(<QuotationWorkspace />);
+    const quote = screen.getByRole('button', { name: 'Quote transcript' });
+    quote.focus();
+    fireEvent.click(quote);
+    fireEvent.click(screen.getByRole('button', { name: 'Close chat' }));
+    expect(document.activeElement).toBe(quote);
+    expect(screen.getByRole('tab', { name: 'Transcript' }).getAttribute('aria-selected')).toBe('true');
   });
 });

@@ -165,6 +165,9 @@ export function useYouTubePlayer(
   const videoIdRef = useRef<string | null>(videoId);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const readyRef = useRef(false);
+  // A seek requested before the player can honor it (including 0:00). Applied
+  // on ready or as the start offset of a direct iframe, then cleared.
+  const pendingSeekRef = useRef<number | null>(null);
 
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -198,11 +201,18 @@ export function useYouTubePlayer(
     }, 250);
   }, [stopPolling]);
 
+  const consumePendingSeek = useCallback((): number | undefined => {
+    const value = pendingSeekRef.current;
+    pendingSeekRef.current = null;
+    return value ?? undefined;
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
     const videoChanged = mountedVideoRef.current !== videoId;
     mountedVideoRef.current = videoId;
+    if (videoChanged) pendingSeekRef.current = null;
 
     if (!videoId) {
       readyRef.current = false;
@@ -243,7 +253,10 @@ export function useYouTubePlayer(
         /* noop */
       }
       playerRef.current = null;
-      fallbackIframeRef.current = mountFallbackIframe(container, videoId, { autoplay: true });
+      fallbackIframeRef.current = mountFallbackIframe(container, videoId, {
+        autoplay: true,
+        start: consumePendingSeek(),
+      });
       setDirect(true);
       return () => {
         fallbackIframeRef.current = null;
@@ -276,7 +289,10 @@ export function useYouTubePlayer(
         /* noop */
       }
       playerRef.current = null;
-      fallbackIframeRef.current = mountFallbackIframe(container, videoId, { autoplay: true });
+      fallbackIframeRef.current = mountFallbackIframe(container, videoId, {
+        autoplay: true,
+        start: consumePendingSeek(),
+      });
       setReady(false);
       setIsPlaying(false);
       // The script never started the player. The nocookie iframe may still work,
@@ -328,6 +344,12 @@ export function useYouTubePlayer(
                 setDirect(false);
                 try {
                   setDuration(e.target.getDuration() || 0);
+                  const pending = consumePendingSeek();
+                  if (pending !== undefined) {
+                    e.target.seekTo(pending, true);
+                    e.target.playVideo();
+                    setCurrentTime(pending);
+                  }
                 } catch {
                   /* noop */
                 }
@@ -374,12 +396,12 @@ export function useYouTubePlayer(
       fallbackIframeRef.current = null;
       container.replaceChildren();
     };
-  }, [videoId, container, forceDirect, startPolling, stopPolling]);
+  }, [videoId, container, forceDirect, startPolling, stopPolling, consumePendingSeek]);
 
   const seekTo = useCallback((seconds: number) => {
     const target = Math.max(0, seconds);
     const p = playerRef.current;
-    if (p) {
+    if (p && readyRef.current) {
       try {
         p.seekTo(target, true);
         p.playVideo();
@@ -394,7 +416,10 @@ export function useYouTubePlayer(
     if (iframe && vid) {
       iframe.src = buildFallbackEmbedUrl(vid, { autoplay: true, start: target });
       setCurrentTime(target);
+      return;
     }
+    pendingSeekRef.current = target;
+    setCurrentTime(target);
   }, []);
 
   const play = useCallback(() => {

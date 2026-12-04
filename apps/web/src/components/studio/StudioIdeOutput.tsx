@@ -16,7 +16,7 @@ export type OutputSection = StudioOutputSection;
 
 const SECTION_LABELS: Record<OutputSection, string> = {
   preview: 'Preview',
-  tasks: 'Tasks & Tools',
+  tasks: 'Proposed tasks',
   code: 'Code & Spec',
   transcript: 'Transcript',
 };
@@ -27,7 +27,7 @@ export type StudioIdeOutputProps = {
   eventsEmptyMessage?: string;
   stackChecks?: StudioStackCheckView[];
   previewVideoId?: string | null;
-  /** Section driven solely by the Studio activity rail (no parallel tab nav). */
+  /** Section selected by the result tabs or Advanced controls. */
   activeSection?: OutputSection;
   onSeek?: (seconds: number) => void;
   /** Quote a transcript line into the chat composer (Quote-to-Chat). */
@@ -166,7 +166,10 @@ export default function StudioIdeOutput({
     }
   };
 
+  // A typed URL alone is not source evidence; export needs a pack or transcript.
+  const canDownloadMarkdown = Boolean(resolvedVideoId && (pack?.id || video?.transcript?.trim()));
   const downloadMarkdownPack = () => {
+    if (!canDownloadMarkdown) return;
     const title = video?.title || resolvedVideoId || 'uvai-video-pack';
     const lines: string[] = [
       `# ${title}`,
@@ -210,10 +213,11 @@ export default function StudioIdeOutput({
         <button
           type="button"
           onClick={downloadMarkdownPack}
+          disabled={!canDownloadMarkdown}
           data-testid="studio-download-md"
-          title="Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT"
+          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Export needs a Video Pack or transcript'}
           aria-label="Download Markdown pack"
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)]"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download size={11} aria-hidden="true" />
           <span>.md</span>
@@ -334,10 +338,13 @@ export default function StudioIdeOutput({
 
             {actionItems.length > 0 && (
               <section aria-label="Next actions" data-testid="studio-ide-output-actions" className="flex flex-col gap-3">
-                <p className="uvai-section-label px-1">Next actions</p>
+                <p className="px-1 text-xs text-[var(--uvai-ink-soft)]">
+                  Suggested next steps, not completed work. Check the transcript before acting;
+                  tasks without source citations need review.
+                </p>
                 <ul className="flex flex-col gap-3">
                   {actionItems.map((a, i) => (
-                    <li key={a.id ?? i} className="uvai-card border-l-4 !border-l-[#146ef5] p-4">
+                    <li key={a.id ?? i} className="uvai-card border-l-4 !border-l-[var(--uvai-accent)] p-4">
                       <div className="flex items-start gap-3">
                         <span className="uvai-metric-icon mt-0.5 shrink-0">
                           <ArrowIcon />
@@ -354,6 +361,7 @@ export default function StudioIdeOutput({
                           {a.description ? (
                             <p className="mt-1 text-xs leading-relaxed text-[var(--uvai-ink-soft)]">{a.description}</p>
                           ) : null}
+                          <p className="mt-2 text-xs text-[var(--uvai-warn-ink)]">Needs source review · Not run</p>
                         </div>
                       </div>
                     </li>
@@ -362,6 +370,15 @@ export default function StudioIdeOutput({
               </section>
             )}
 
+            {!showBoundTasks && actionItems.length === 0 && (
+              <div data-testid="studio-ide-output-tasks-empty">
+                <EmptyNote text={isProcessing || transcriptEta ? 'Tasks will appear here when extraction finishes.' : 'No source-backed tasks were extracted for this video.'} />
+              </div>
+            )}
+
+            <details className="text-sm text-[var(--uvai-ink-soft)]">
+              <summary className="cursor-pointer py-3">More source details: events, chapters and tools</summary>
+              <div className="flex flex-col gap-4 pt-3">
             {(events.length > 0 || eventsEmptyMessage) && (
               <section aria-label="Detected events" className="flex flex-col gap-3" data-testid="studio-ide-output-events">
                 <p className="uvai-section-label px-1">Detected events</p>
@@ -509,6 +526,8 @@ export default function StudioIdeOutput({
                 </div>
               </section>
             ) : null}
+              </div>
+            </details>
           </div>
         )}
 

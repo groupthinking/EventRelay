@@ -66,6 +66,16 @@ describe('StudioIdeOutput playflow', () => {
     expect(screen.getByTestId('studio-ide-output-topics').textContent).toContain('Robotics');
   });
 
+  it('disables Markdown export for a failed run with no pack or transcript', () => {
+    render(
+      <StudioIdeOutput
+        previewVideoId="auJzb1D-fag"
+        video={{ ...baseVideo, status: 'failed', transcript: '' }}
+      />,
+    );
+    expect((screen.getByTestId('studio-download-md') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('renders the hosted /d/ Desktop | Mobile preview without Build-live claim CTAs', () => {
     const pack = reviewPackFixture();
     render(
