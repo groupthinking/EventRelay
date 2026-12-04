@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StructuredData } from '@/components/StructuredData';
 import RootLayout from './layout';
 
-vi.mock('next/font/google', () => {
+vi.mock('next/font/local', () => {
   const font = ({ variable }: { variable: string }) => ({ variable });
-  return { Inter: font, JetBrains_Mono: font, Newsreader: font };
+  return { default: font };
 });
 
 vi.mock('@vercel/analytics/next', () => ({ Analytics: () => null }));

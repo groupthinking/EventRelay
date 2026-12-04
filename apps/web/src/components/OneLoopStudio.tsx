@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Download, Play } from 'lucide-react';
+import { Download, Film, Play } from 'lucide-react';
 import { parseTimestampToSeconds, extractYouTubeId } from '@/lib/timestamp';
 import { applyPackStackChecks, compileLinkedSop, type LinkedSop } from '@/lib/linked-sop';
 import {
@@ -71,6 +71,8 @@ import StudioIdeOutput, { type OutputSection } from '@/components/studio/StudioI
 import StudioGateReceiptCard from '@/components/studio/StudioGateReceiptCard';
 import StudioPackTimeline from '@/components/studio/StudioPackTimeline';
 import { studioPackTimelineCanSeek } from '@/lib/studio-pack-timeline';
+import { inspectGroundedSpec } from '@/lib/grounded-build-spec';
+import { projectStudioBoundTasks } from '@/lib/studio-bound-tasks';
 import {
   studioOutputSectionForActivity,
   type StudioActivityMode,
@@ -86,8 +88,6 @@ import {
   loadSamplePack,
   replaySamplePack,
 } from '@/lib/sample-pack';
-
-const FIXTURE = 'https://www.youtube.com/watch?v=auJzb1D-fag';
 
 function getYouTubeId(url: string) {
   return extractYouTubeId(url) || '';
@@ -116,9 +116,7 @@ function formatSavedVideoLabel(video: Video): string {
   return raw;
 }
 
-function countLabel(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count.toLocaleString()} ${count === 1 ? singular : plural}`;
-}
+const SAMPLE_READY_MESSAGE = 'Sample ready to review. Cached replay, not live extraction or executed work.';
 
 export default function OneLoopStudio() {
   const router = useRouter();
@@ -129,13 +127,18 @@ export default function OneLoopStudio() {
   const [message, setMessage] = useState('');
   const runAbortRef = useRef<AbortController | null>(null);
   const sampleAbortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(false);
   const sampleStartedRef = useRef(false);
   const [sampleRunning, setSampleRunning] = useState(false);
   const [deployBusy, setDeployBusy] = useState(false);
   const [gateReceipt, setGateReceipt] = useState<StudioGateReceiptView | null>(null);
   const completedChecks: string[] = [];
   const [preferDirectEmbed, setPreferDirectEmbed] = useState(false);
-  const [activityMode, setActivityMode] = useState<StudioActivityMode>('video');
+  const [samplePlayback, setSamplePlayback] = useState(false);
+  const [revealVideoNonce, setRevealVideoNonce] = useState(0);
+  const [fitScreen, setFitScreen] = useState(false);
+  const fitToggleRef = useRef<HTMLButtonElement>(null);
+  const [activityMode, setActivityMode] = useState<StudioActivityMode>('tools');
   const [quoteSignal, setQuoteSignal] = useState<{ text: string; timestampSec?: number; nonce: number } | null>(null);
   const [outputSection, setOutputSection] = useState<OutputSection>('tasks');
   const [exportToast, setExportToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(
@@ -187,15 +190,17 @@ export default function OneLoopStudio() {
   const stackChecks = packFormation.checks;
 
   useEffect(() => {
+    setUrl((current) => current || selected?.url || '');
     setGateReceipt(null);
     setExportToast(null);
     setPreferDirectEmbed(false);
+    setSamplePlayback(false);
     if (skipMessageResetForIdRef.current === selectedVideoId) {
       skipMessageResetForIdRef.current = null;
     } else if (!runAbortRef.current) {
       setMessage('');
     }
-  }, [selectedVideoId]);
+  }, [selectedVideoId, selected?.url]);
 
   useEffect(() => {
     if (!exportToast) return;
@@ -216,6 +221,20 @@ export default function OneLoopStudio() {
 
   useEffect(() => {
     useDashboardStore.persist.rehydrate();
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Strict Mode remounts effects synchronously; only abort on a real exit.
+      queueMicrotask(() => {
+        if (!mountedRef.current) {
+          runAbortRef.current?.abort();
+          sampleAbortRef.current?.abort();
+        }
+      });
+    };
   }, []);
 
   // A stored completed pack drives the header + transcript without requiring a
@@ -253,6 +272,8 @@ export default function OneLoopStudio() {
     runAbortRef.current = controller;
     const priorIds = new Set(useDashboardStore.getState().videos.map((v) => v.id));
     setBusy(true);
+    setActivityMode('tools');
+    setOutputSection('tasks');
     setExportToast(null);
     selectVideo(null);
     setMessage('Fetching transcript…');
@@ -307,7 +328,7 @@ export default function OneLoopStudio() {
         setBusy(false);
       }
     }
-  }, [processVideo, selectVideo]);
+  }, [processVideo, selectVideo, setActivityMode, setOutputSection]);
 
   const cancelAnalysis = useCallback(() => {
     runAbortRef.current?.abort();
@@ -342,6 +363,8 @@ export default function OneLoopStudio() {
     setUrl(SAMPLE_WATCH_URL);
     setExportToast(null);
     setSampleRunning(true);
+    setActivityMode('tools');
+    setOutputSection('tasks');
     setMessage('Replaying the cached sample pack stage by stage…');
     try {
       await replaySamplePack({
@@ -350,7 +373,7 @@ export default function OneLoopStudio() {
         apply: (patch) => updateVideo(id, patch),
       });
       if (sampleAbortRef.current === controller) {
-        setMessage('Sample ready. Select tasks to dispatch, or paste your own URL for a fresh extraction.');
+        setMessage(SAMPLE_READY_MESSAGE);
       }
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -371,7 +394,7 @@ export default function OneLoopStudio() {
         setSampleRunning(false);
       }
     }
-  }, [addVideo, removeVideo, selectVideo, updateVideo]);
+  }, [addVideo, removeVideo, selectVideo, updateVideo, setActivityMode, setOutputSection]);
 
   useEffect(() => {
     if (sampleStartedRef.current || searchParams.get('sample') !== '1') return;
@@ -410,12 +433,23 @@ export default function OneLoopStudio() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!fitScreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setFitScreen(false);
+      fitToggleRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fitScreen]);
+
   const analyze = (event?: FormEvent) => {
     event?.preventDefault();
     void runAnalysis(url);
   };
 
-  const transcriptWorking = busy;
+  const transcriptWorking = busy || sampleRunning;
 
   useEffect(() => {
     if (!transcriptWorking) {
@@ -430,7 +464,13 @@ export default function OneLoopStudio() {
   }, [transcriptWorking]);
 
   const videoId = useMemo(() => getYouTubeId(url || selected?.url || ''), [url, selected?.url]);
+  // The card describes the selected source, not whatever is typed in the URL box.
+  const sourceVideoId = useMemo(
+    () => getYouTubeId(selected?.videoPack?.sourceUrl || selected?.url || '') ?? '',
+    [selected?.videoPack?.sourceUrl, selected?.url],
+  );
   const watchHref = useMemo(() => safeYouTubeWatchHref(videoId), [videoId]);
+  const sourceWatchHref = useMemo(() => safeYouTubeWatchHref(sourceVideoId), [sourceVideoId]);
   // Destructure at the hook call so render reads booleans + a callback ref,
   // not properties of an object that also carries refs (react-hooks/refs).
   const {
@@ -458,18 +498,30 @@ export default function OneLoopStudio() {
   const showDirectEmbed = preferDirectEmbed || playerDirect;
   const showErrorCover = !showDirectEmbed && playerPhase === 'error';
   const embedErrorText = studioPlayerOverlay('error');
+  const shellPack = selected?.videoPack?.pack;
   const eventCount = studioPackExtractedEvents(selected?.videoPack?.pack).length;
+  // An identity-only pack carries a `cite:youtube:<id>` placeholder, not transcript text.
+  const packFullText = shellPack?.transcript?.full_text;
+  const packTranscriptText = [
+    packFullText === `cite:youtube:${shellPack?.video_id}` ? '' : packFullText,
+    ...(shellPack?.transcript?.segments?.map((segment) => segment.text) ?? []),
+  ].map((text) => text?.trim() ?? '').filter(Boolean).join(' ');
+  const hasTranscriptEvidence = Boolean(selected?.transcript?.trim()) || packTranscriptText.length > 0;
+  const hasTaskEvidence = Boolean(
+    shellPack?.action_items?.length ||
+      (shellPack ? projectStudioBoundTasks(inspectGroundedSpec(shellPack)).tasks.length : 0),
+  );
   const eventsEmptyMessage = studioEventsEmptyMessage({
     busy: transcriptWorking,
     hasCompletedRun: Boolean(selected && selected.status !== 'processing'),
     eventCount,
-    hasTranscript: Boolean(selected?.transcript?.trim()),
+    hasTranscript: hasTranscriptEvidence,
     hasArchitecture: Boolean(packFormation.architecture),
     artifactCount: packFormation.artifacts.length,
     toolCount: packFormation.tools.length,
   });
   const hasPayload = studioCanExport({
-    transcript: selected?.transcript,
+    transcript: selected?.transcript || packTranscriptText,
     eventCount,
     hasArchitecture: Boolean(packFormation.architecture),
     artifactCount: packFormation.artifacts.length,
@@ -485,18 +537,20 @@ export default function OneLoopStudio() {
     Boolean(videoId || selected),
     { transcript: selected?.transcript, eventCount },
   );
-  const shellPack = selected?.videoPack?.pack;
   const canSeekActiveVideo = studioPackTimelineCanSeek({
     videoId,
     packVideoId: shellPack?.video_id,
   });
-  const handleAnalyzeUrl = useCallback(
-    (submittedUrl: string) => {
-      void runAnalysis(submittedUrl);
-    },
-    [runAnalysis],
-  );
-
+  const sampleFrame =
+    selected?.sample && canSeekActiveVideo
+      ? shellPack?.keyframes?.find((frame) => frame.image_path)
+      : undefined;
+  // Any seek, including to the start, reveals the player so the cached cover cannot hide it.
+  const seekActive = (seconds: number) => {
+    setSamplePlayback(true);
+    setRevealVideoNonce((n) => n + 1);
+    seekTo(seconds);
+  };
   const exportPkg = async () => {
     const projectLabel = selected ? formatSavedVideoLabel(selected) : 'uvai-project';
     const filename = studioExportFilename(
@@ -649,10 +703,11 @@ export default function OneLoopStudio() {
     elapsedSeconds: elapsed,
   });
   const statusText = sampleRunning
-    ? `Replaying sample · ${selected?.progress ?? 0}% — ${message}`
+    ? 'Replaying a cached sample, not running a live extraction.'
     : transcriptWorking
-    ? `Working · ${elapsed}s — ${transcriptStage.label}. ${studioTranscriptEtaLabel(elapsed)}`
-    : message || studioStatusMessage(quality, runState, 'Analysis', false);
+    ? `Working · ${elapsed}s — ${transcriptStage.label}.`
+    : message || (selected?.sample && selected.status === 'complete' ? SAMPLE_READY_MESSAGE
+      : selected ? studioStatusMessage(quality, runState, 'Analysis', false) : 'A tutorial, walkthrough, or process recording works best.');
 
   const transcriptWordCount = selected?.transcript
     ? selected.transcript.trim().split(/\s+/).length
@@ -736,6 +791,7 @@ export default function OneLoopStudio() {
           }}
           placeholder="Paste a YouTube link…"
           autoComplete="off"
+          inputMode="url"
           className="uvai-input min-w-0 flex-1 font-mono disabled:opacity-40"
         />
         {busy || sampleRunning ? (
@@ -753,7 +809,7 @@ export default function OneLoopStudio() {
             data-testid="studio-ide-run"
             className={clsx('uvai-btn shrink-0', !hasPayload && 'uvai-btn-primary')}
           >
-            Analyze
+            Get tasks
           </button>
         )}
       </form>
@@ -762,8 +818,12 @@ export default function OneLoopStudio() {
           <select
             id="stored-pack"
             value={selected?.videoPack ? selected.id : ''}
-            disabled={busy}
-            onChange={(event) => selectVideo(event.target.value || null)}
+            disabled={transcriptWorking}
+            onChange={(event) => {
+              const video = videos.find((item) => item.id === event.target.value);
+              selectVideo(video?.id ?? null);
+              if (video) setUrl(video.url);
+            }}
             aria-label="Saved videos"
             className="uvai-input min-w-0 max-w-48 truncate !py-1.5 !text-xs disabled:opacity-40"
           >
@@ -776,11 +836,12 @@ export default function OneLoopStudio() {
           </select>
         </div>
       ) : null}
-      <div className="flex items-center gap-1.5 sm:border-l sm:border-[var(--uvai-border-strong)] sm:pl-2" role="toolbar" aria-label="Pack actions">
+      {selected?.videoPack && (
+      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Pack actions">
         <button
           type="button"
           onClick={() => void exportPkg()}
-          disabled={!shipCta.enabled}
+          disabled={!shipCta.enabled || transcriptWorking}
           data-testid="studio-ide-ship"
           title={shipCta.hint}
           className={clsx(
@@ -789,20 +850,25 @@ export default function OneLoopStudio() {
           )}
         >
           <Download className="h-4 w-4" aria-hidden />
-          {shipCta.label}
+          Export
         </button>
+        <details className="text-xs text-[var(--uvai-ink-soft)]">
+          <summary className="cursor-pointer content-center">Build options</summary>
         <button
           type="button"
           data-testid="studio-deploy-button"
           onClick={() => void deploy()}
-          disabled={deployBusy || !hasPayload || Boolean(holdReason)}
+          disabled={deployBusy || transcriptWorking || !hasPayload || Boolean(holdReason)}
           aria-describedby="studio-preflight-hint"
           title={holdReason || studioDeployEnabledHint(false)}
           className="uvai-btn inline-flex shrink-0 items-center gap-1.5 disabled:opacity-40"
         >
           {deployBusy ? 'Checking preflight…' : studioDeployButtonLabel(false)}
         </button>
+        <p className="max-w-sm py-2">{holdReason || studioDeployEnabledHint(false)}</p>
+        </details>
       </div>
+      )}
       <p className="w-full min-w-0 font-mono text-[11px] leading-snug text-[var(--uvai-ink-faint)]" role="status" data-testid="studio-ide-status">
         {statusText}
       </p>
@@ -835,6 +901,11 @@ export default function OneLoopStudio() {
           </button>
         </div>
       ) : null}
+      {!selected && !transcriptWorking && (
+        <button type="button" data-testid="studio-try-sample" className="studio-sample-button" onClick={() => void runSample()}>
+          Try sample — no setup needed
+        </button>
+      )}
     </>
   );
 
@@ -843,7 +914,8 @@ export default function OneLoopStudio() {
       {videoId ? (
         <div
           key={videoId}
-          className="relative mx-auto aspect-video w-full overflow-hidden bg-neutral-950"
+          data-fit={fitScreen}
+          className="studio-player-frame relative mx-auto aspect-video w-full overflow-hidden bg-neutral-950"
         >
               {!showDirectEmbed && !playerReady && !playerFailed ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -867,6 +939,19 @@ export default function OneLoopStudio() {
                 data-testid="studio-player"
                 title="YouTube source"
               />
+              {sampleFrame?.image_path && !samplePlayback && (
+                <button type="button" className="absolute inset-0 z-30 bg-black text-white"
+                  aria-label="Play the sample source video"
+                  onClick={() => { setSamplePlayback(true); setPreferDirectEmbed(true); }}>
+                  {/* This still is bundled with the sample's actual source evidence. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={sampleFrame.image_path} alt={sampleFrame.desc || 'Cached frame from the sample source video'} className="h-full w-full object-contain" />
+                  <span className="absolute inset-0 flex items-center justify-center">
+                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--uvai-accent)] text-[var(--uvai-on-accent)]"><Play size={24} aria-hidden="true" /></span>
+                  </span>
+                  <span className="absolute bottom-3 left-3 rounded bg-black/80 px-3 py-1 text-xs">Cached source frame · {sampleFrame.t_s}s · Play video</span>
+                </button>
+              )}
               {!showDirectEmbed && playerOverlay && playerPhase === 'loading' && !showErrorCover ? (
                 <button
                   type="button"
@@ -875,7 +960,7 @@ export default function OneLoopStudio() {
                   aria-label="Play video"
                   className="group absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-black/30 px-4 text-center transition-colors hover:bg-black/20"
                 >
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#146ef5] text-white shadow-md transition-transform group-hover:scale-105">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--uvai-accent)] text-[var(--uvai-on-accent)] shadow-md transition-transform group-hover:scale-105">
                     <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden />
                   </span>
                   <span className="rounded-full bg-black/65 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
@@ -914,26 +999,30 @@ export default function OneLoopStudio() {
         </div>
       ) : (
         <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 bg-[var(--uvai-surface)] px-6 text-center text-sm text-[var(--uvai-ink-faint)]">
-          <p>Paste a YouTube link above or in chat to load the video.</p>
-          <button
-            type="button"
-            data-testid="studio-try-sample"
-            onClick={() => setUrl(FIXTURE)}
-            disabled={busy}
-            className="uvai-chip !px-3 !py-1 !text-xs font-medium text-[var(--uvai-ink)] hover:border-[var(--uvai-accent)] disabled:opacity-40"
-          >
-            Try sample
-          </button>
+          <p>The source video will appear here when the run starts.</p>
         </div>
       )}
     </div>
   );
 
+  const fitToggleNode = videoId ? (
+    <button
+      ref={fitToggleRef}
+      type="button"
+      data-testid="studio-fit-toggle"
+      aria-pressed={fitScreen}
+      onClick={() => setFitScreen((value) => !value)}
+      className="uvai-btn self-start text-xs"
+    >
+      {fitScreen ? 'Exit fit to screen (Esc)' : 'Fit to screen'}
+    </button>
+  ) : null;
+
   const timelineNode = shellPack ? (
     <StudioPackTimeline
       pack={shellPack}
       canSeek={canSeekActiveVideo}
-      onSeek={canSeekActiveVideo ? seekTo : undefined}
+      onSeek={canSeekActiveVideo ? seekActive : undefined}
       // Selection-scoped: never scale/playhead from a mismatched URL's player.
       currentTime={canSeekActiveVideo ? playerCurrentTime : 0}
       playerDuration={canSeekActiveVideo ? playerDuration : null}
@@ -942,183 +1031,65 @@ export default function OneLoopStudio() {
 
   const videoPaneNode = (
     <div className="studio-source-stack flex min-w-0 flex-col gap-3">
+      {selected?.sample && (
+        <p className="studio-sample-notice" data-testid="studio-sample-notice">
+          Cached sample · captured {selected.sample.capturedAt.slice(0, 10)}.
+          {' '}Replayed locally, not a live extraction or a verified build.
+        </p>
+      )}
       {playerNode}
-      {timelineNode}
-      <div className="studio-steps-bar flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 px-3 py-1.5">
+      {fitToggleNode}
+      {(transcriptWorking || selected?.status === 'failed') && (
         <ol
           data-testid="studio-extraction-steps"
-          aria-label="Extraction progress"
-          className="studio-steps min-w-0 max-w-full flex-1 flex-wrap"
+          aria-label="Evidence received"
+          className="studio-evidence-steps"
         >
-          {(
-            [
-              { id: 'pack', label: 'Pack' },
-              { id: 'captions', label: 'Captions' },
-              { id: 'transcript', label: 'Transcript' },
-              { id: 'events', label: 'Events' },
-              { id: 'ready', label: 'Ready' },
-            ] as const
-          ).map((step, idx) => {
-            const activeIdx =
-              transcriptStage.id === 'ready'
-                ? 4
-                : transcriptStage.id === 'events'
-                  ? 3
-                  : transcriptStage.id === 'transcript'
-                    ? 2
-                    : transcriptStage.id === 'captions'
-                      ? 1
-                      : 0;
-            const isDone =
-              !transcriptWorking &&
-              selected?.status !== 'failed' &&
-              Boolean(selected?.videoPack || selected?.transcript?.trim());
-            const isFailed = !transcriptWorking && selected?.status === 'failed';
-            const stepState = isDone
-              ? 'done'
-              : isFailed
-                ? idx < activeIdx
-                  ? 'done'
-                  : idx === activeIdx
-                    ? 'failed'
-                    : 'idle'
-                : transcriptWorking
-                  ? idx < activeIdx
-                    ? 'done'
-                    : idx === activeIdx
-                      ? 'active'
-                      : 'idle'
-                  : 'idle';
+          {[
+            { id: 'pack', label: 'Source identity', received: Boolean(packIdentity) },
+            { id: 'transcript', label: 'Transcript', received: hasTranscriptEvidence },
+            { id: 'events', label: 'Task proposals', received: hasTaskEvidence },
+          ].map((step) => {
+            const failed = selected?.status === 'failed';
+            const stepState = step.received ? 'done' : failed ? 'failed' : 'idle';
             return (
               <li key={step.id} data-state={stepState} data-step={step.id}>
-                {step.label}
+                <span>{step.label}</span>
+                <span>{step.received ? 'Received' : failed ? 'Unavailable' : 'Waiting'}</span>
               </li>
             );
           })}
         </ol>
-        {watchHref ? (
-          <a
-            href={watchHref}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Trouble with this video? Watch it directly on YouTube"
-            title="Trouble with this video? Watch it directly on YouTube"
-            data-testid="studio-watch-on-youtube"
-            className="shrink-0 text-[11px] font-medium text-[var(--uvai-ink-soft)] underline-offset-2 hover:text-[var(--uvai-ink)] hover:underline"
-          >
-            YouTube ↗
-          </a>
-        ) : null}
-      </div>
-      <div className="flex min-w-0 flex-col gap-3">
-        {selected?.videoPack ? (
-          <div className="uvai-card studio-pack-card min-w-0 max-w-full overflow-hidden p-3">
-            <div className="studio-pack-card__head flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <p className="uvai-section-label">Extracted pack</p>
-              <span className="min-w-0 max-w-full truncate font-mono text-[11px] font-semibold text-[var(--uvai-accent-ink)]">
-                {selected.videoPack.sourceHash.slice(0, 12)}…
-              </span>
-            </div>
-            <div className="studio-pack-card__chips mt-2 flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-[11px] text-[var(--uvai-ink-soft)]">
-              {selected.videoPack.pack.action_items?.length ? (
-                <span className="max-w-full truncate rounded-md border border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 font-medium">
-                  {countLabel(selected.videoPack.pack.action_items.length, 'action')}
-                </span>
-              ) : null}
-              {selected.videoPack.pack.stack?.tools?.length ? (
-                <span className="max-w-full truncate rounded-md border border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 font-medium">
-                  {countLabel(selected.videoPack.pack.stack.tools.length, 'tool')}
-                </span>
-              ) : null}
-              {selected.videoPack.pack.code_snippets?.length ? (
-                <span className="max-w-full truncate rounded-md border border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 font-medium">
-                  {countLabel(selected.videoPack.pack.code_snippets.length, 'code file')}
-                </span>
-              ) : null}
-              {transcriptWordCount > 0 ? (
-                <span className="max-w-full truncate rounded-md border border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-2 py-0.5 font-medium">
-                  {countLabel(transcriptWordCount, 'word')}
-                </span>
-              ) : null}
-              {selected.status === 'complete' && !transcriptWorking ? (
-                <span className="max-w-full truncate rounded-full border border-[#1E9A80]/45 bg-[#1E9A80]/15 px-2 py-0.5 font-semibold text-[#1E9A80]">
-                  Ready
-                </span>
-              ) : transcriptWorking ? (
-                <span className="max-w-full truncate rounded-full border border-[var(--uvai-accent)]/45 bg-[var(--uvai-accent-soft)] px-2 py-0.5 font-semibold text-[var(--uvai-accent-ink)]">
-                  Working
-                </span>
-              ) : selected.status === 'failed' ? (
-                <span className="max-w-full truncate rounded-full border border-[var(--uvai-danger-border)] bg-[var(--uvai-danger-bg)] px-2 py-0.5 font-semibold text-[var(--uvai-danger-ink)]">
-                  Needs retry
-                </span>
-              ) : null}
-            </div>
-            <p className="studio-pack-card__url mt-2 min-w-0 max-w-full truncate text-xs text-[var(--uvai-ink-faint)]">
-              {selected.videoPack.sourceUrl}
-            </p>
-            {selected.videoPack.pack.chapters?.length ? (
-              <div className="studio-pack-card__jump mt-3 min-w-0 max-w-full border-t border-[var(--uvai-border)] pt-2.5">
-                <p className="uvai-section-label mb-2">Quick jump</p>
-                <ol className="flex min-w-0 flex-col gap-1.5">
-                  {selected.videoPack.pack.chapters.slice(0, 4).map((chapter, index) => {
-                    const canSeekPack = videoId === selected.videoPack?.pack.video_id;
-                    return (
-                      <li key={`${chapter.topic}-${index}`} className="min-w-0 max-w-full">
-                        <button
-                          type="button"
-                          data-testid={`studio-quick-jump-${index}`}
-                          disabled={!canSeekPack}
-                          title={
-                            canSeekPack
-                              ? `Seek to ${chapter.start}s`
-                              : 'Run analysis or switch URL back to this pack to seek.'
-                          }
-                          onClick={() => {
-                            if (canSeekPack) seekTo(chapter.start);
-                          }}
-                          className="flex w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-md border border-[var(--uvai-border)] bg-[var(--uvai-bg)] px-2.5 py-1.5 text-left text-xs transition-colors hover:border-[var(--uvai-border-strong)] hover:bg-[var(--uvai-surface-warm)] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <span className="flex min-w-0 flex-1 items-center gap-2">
-                            <span className="shrink-0 font-mono text-[11px] font-semibold text-[var(--uvai-accent-ink)]">
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <span className="min-w-0 truncate text-[var(--uvai-ink)]">{chapter.topic}</span>
-                          </span>
-                          <span className="shrink-0 font-mono text-[11px] text-[var(--uvai-ink-faint)]">
-                            {chapter.start}s
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="uvai-card studio-outline-card p-4">
-            <p className="uvai-section-label">Workspace outline</p>
-            <p className="mt-2 text-sm font-medium text-[var(--uvai-ink)]">
-              Video-in, deliverables-out workflow
-            </p>
-            <ul className="mt-3 space-y-2 text-xs text-[var(--uvai-ink-soft)]">
-              <li className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-[var(--uvai-accent-ink)]">01</span>
-                <span>Bound tasks linked to spoken timestamps</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-[var(--uvai-accent-ink)]">02</span>
-                <span>Numbered chapters, named tools & code files</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="font-mono text-[11px] text-[var(--uvai-accent-ink)]">03</span>
-                <span>Interactive chat, Live Preview & Pack Export</span>
-              </li>
-            </ul>
-          </div>
-        )}
-      </div>
+      )}
+      {selected && (
+        <section className="studio-source-meta" aria-label="Source details">
+          <h2>{formatSavedVideoLabel(selected)}</h2>
+          <p>{transcriptWorking ? 'Receiving evidence. Partial results stay available.' : selected.status === 'failed' ? 'Run incomplete. Review the available evidence or retry.' : 'Review the source before acting on a task.'}</p>
+          {sourceWatchHref && <a href={sourceWatchHref} target="_blank" rel="noreferrer" data-testid="studio-watch-on-youtube" className="inline-flex min-h-11 items-center text-[var(--uvai-accent-ink)] underline underline-offset-4">Open source on YouTube ↗</a>}
+          {selected.videoPack && (
+            <details>
+              <summary className="cursor-pointer content-center">Source details and chapters</summary>
+              <dl>
+                <div><dt>Source</dt><dd>{selected.videoPack.sourceUrl}</dd></div>
+                <div><dt>Source hash</dt><dd className="font-mono">{selected.videoPack.sourceHash}</dd></div>
+                <div><dt>Acquisition method</dt><dd>{selected.sample ? 'Cached pipeline response' : selected.provenance?.acquisitionMethod || 'Unavailable'}</dd></div>
+                <div><dt>{selected.sample ? 'Captured at' : selected.status === 'failed' ? 'Run started at' : 'Acquired at'}</dt><dd>{selected.sample?.capturedAt || selected.provenance?.acquiredAt || 'Unavailable'}</dd></div>
+                <div><dt>Transcript segments</dt><dd>{shellPack?.transcript?.segments?.length ?? 'Unavailable'}</dd></div>
+                <div><dt>Saved</dt><dd>{selected.sample ? 'Cached sample on this device' : 'On this device; not platform history'}</dd></div>
+              </dl>
+              {timelineNode}
+              {shellPack?.chapters?.map((chapter, index) => (
+                <button key={`${chapter.topic}-${index}`} type="button" data-testid={`studio-quick-jump-${index}`} disabled={!canSeekActiveVideo}
+                  title={canSeekActiveVideo ? `Seek to ${chapter.start}s` : 'Source player does not match this evidence.'}
+                  onClick={() => { if (canSeekActiveVideo) seekActive(chapter.start); }}
+                  className="block w-full py-2 text-left text-[var(--uvai-accent-ink)] disabled:opacity-50">
+                  <span className="font-mono">{chapter.start}s</span> · {chapter.topic}
+                </button>
+              ))}
+            </details>
+          )}
+        </section>
+      )}
     </div>
   );
 
@@ -1130,8 +1101,7 @@ export default function OneLoopStudio() {
       isWorking={transcriptWorking}
       statusText={statusText}
       videoTitle={selected ? formatSavedVideoLabel(selected) : null}
-      onSubmitUrl={handleAnalyzeUrl}
-      onSeek={canSeekActiveVideo ? seekTo : undefined}
+      onSeek={canSeekActiveVideo ? seekActive : undefined}
       quoteSignal={quoteSignal}
       artifactStreamInputs={{
         busy: transcriptWorking,
@@ -1165,11 +1135,11 @@ export default function OneLoopStudio() {
       showTranscriptRetry={showTranscriptRetry}
       onRetryTranscript={() => void runAnalysis(url || selected?.url || '')}
       activeSection={outputSection}
-      onSeek={canSeekActiveVideo ? seekTo : undefined}
-      onQuoteToChat={(text, timestampSec) => {
+      onSeek={canSeekActiveVideo ? seekActive : undefined}
+      onQuoteToChat={selected?.videoPack && !transcriptWorking ? (text, timestampSec) => {
         setQuoteSignal((prev) => ({ text, timestampSec, nonce: (prev?.nonce ?? 0) + 1 }));
         setActivityMode('agents');
-      }}
+      } : undefined}
       specReview={
         selected?.videoPack?.pack ? (
           <GroundedSpecReview
@@ -1178,7 +1148,7 @@ export default function OneLoopStudio() {
             pack={selected.videoPack.pack}
             acknowledgment={selected.specReviewAcknowledgment}
             persistenceAvailable={dashboardPersistenceSucceeded()}
-            onSeek={videoId === selected.videoPack.pack.video_id ? seekTo : undefined}
+            onSeek={videoId === selected.videoPack.pack.video_id ? seekActive : undefined}
             onAcknowledge={(value) => {
               if (useDashboardStore.getState().selectedVideoId !== selected.id) return false;
               updateVideo(selected.id, { specReviewAcknowledgment: value });
@@ -1192,11 +1162,21 @@ export default function OneLoopStudio() {
 
   return (
     <div className="template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]">
-      <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
+      <Nav rightSlot={<StudioAuthNavLink />} />
 
       <StudioIdeShell
         activityMode={activityMode}
         onActivityChange={handleActivityChange}
+        revealVideoNonce={revealVideoNonce}
+        hasSource={Boolean(selected) || transcriptWorking}
+        hasPack={Boolean(selected?.videoPack) && !transcriptWorking}
+        hasResults={hasPayload || hasTaskEvidence || selected?.status === 'failed' || (!transcriptWorking && Boolean(selected))}
+        activeSection={outputSection}
+        emptyPane={<>
+          <Film size={32} className="studio-start-icon" aria-hidden="true" />
+          <h1>What do you want to put into practice?</h1>
+          <p>Start with a YouTube link. Get tasks you can check against the source.</p>
+        </>}
         toolbar={toolbarNode}
         videoPane={videoPaneNode}
         chatPane={chatNode}

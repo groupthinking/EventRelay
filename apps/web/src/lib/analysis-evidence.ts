@@ -50,6 +50,7 @@ const TRUSTED_TRANSCRIPT_SOURCES = new Set([
   'innertube_android',
   'openai-stt',
   'whisper',
+  'supadata-native',
 ]);
 
 const TRANSCRIPT_ADVICE_PATTERNS = [

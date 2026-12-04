@@ -17,9 +17,9 @@ function readWebFile(relativePath: string) {
 describe('Site shell collapse (Paper §5)', () => {
   it('Home never gates LiveOnRamp, ProjectWorkspaceHome, or ?shell= product switch', () => {
     const home = readSource('app/page.tsx');
-    expect(home).toContain('HomeTemplateShell');
+    expect(home).toContain('home-simple');
     expect(home).toContain('HomePasteForm');
-    expect(home).toContain('id="get-pro"');
+    expect(home).toContain('href="/pricing"');
     expect(home).not.toMatch(/from ['"]@\/components\/home\/LiveOnRamp['"]/);
     expect(home).not.toMatch(/from ['"]@\/components\/home\/ProjectWorkspaceHome['"]/);
     expect(home).not.toContain('liveStudio');
@@ -70,10 +70,11 @@ describe('Site shell collapse (Paper §5)', () => {
     expect(existsSync(join(webSrc, 'app/projects'))).toBe(true);
   });
 
-  it('Studio activity rail is sole in-Studio nav — no deliverable tablist dual-nav', () => {
+  it('Studio uses result tabs without a second activity rail', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     const shell = readSource('components/studio/StudioIdeShell.tsx');
-    expect(shell).toContain('studio-activity-rail');
+    expect(shell).toContain('studio-result-tabs');
+    expect(shell).not.toContain('studio-activity-rail');
     expect(output).not.toContain('studio-ide-output-tablist');
     expect(output).not.toContain("label: 'Preview'");
     expect(output).not.toContain("label: 'Tasks & Tools'");
@@ -119,8 +120,9 @@ describe('Site shell collapse (Paper §5)', () => {
     const home = readSource('app/page.tsx');
     const pricing = readSource('app/pricing/page.tsx');
     const workbench = readSource('components/OneLoopStudio.tsx');
-    expect(home).toContain('workflowProPriceLabel');
-    expect(home).toContain('$199');
+    expect(pricing).toContain('workflowProPriceLabel');
+    expect(pricing).toContain('$199');
+    expect(home).not.toContain('workflowProPriceLabel');
     expect(home).not.toContain('$19/mo');
     expect(home).not.toContain('$180');
     expect(pricing).toContain('ProCheckoutButton');

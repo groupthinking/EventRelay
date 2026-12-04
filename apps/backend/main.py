@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
+import logging
 import os
 import re
 import time
 from typing import Annotated, Any
-from urllib.parse import parse_qs, urlparse
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.request import Request as UrlRequest, urlopen
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -31,6 +35,8 @@ ALLOWED_YOUTUBE_HOSTS = {
 }
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 LANGUAGE_PATTERN = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?$")
+SUPADATA_TRANSCRIPT_URL = "https://api.supadata.ai/v1/transcript"
+logger = logging.getLogger("uvai.captions")
 
 
 class CaptionTransportConfigurationError(RuntimeError):
@@ -173,6 +179,101 @@ def _fetch_captions(video_id: str, language: str) -> list[dict[str, Any]]:
     ]
 
 
+def _segments_from_supadata_payload(payload: Any) -> list[dict[str, Any]] | None:
+    """Map a native Supadata transcript body into caption segments.
+
+    Offset and duration arrive in milliseconds. A job id is ignored so this
+    service never polls into billed AI transcription.
+    """
+
+    if not isinstance(payload, dict):
+        return None
+    if isinstance(payload.get("jobId"), str) or isinstance(payload.get("job_id"), str):
+        return None
+    content = payload.get("content")
+    segments: list[dict[str, Any]] = []
+    if isinstance(content, str):
+        text = " ".join(content.split())
+        if len(text) < 40:
+            return None
+        return [{"text": text, "start": 0.0, "duration": 0.0}]
+    if not isinstance(content, list):
+        return None
+    for item in content:
+        if not isinstance(item, dict):
+            continue
+        text = " ".join(str(item.get("text") or "").split())
+        if not text:
+            continue
+        offset = item.get("offset")
+        duration = item.get("duration")
+        start = max(0.0, float(offset) / 1000.0) if isinstance(offset, (int, float)) else 0.0
+        span = max(0.0, float(duration) / 1000.0) if isinstance(duration, (int, float)) else 0.0
+        segments.append({"text": text, "start": start, "duration": span})
+    transcript = " ".join(segment["text"] for segment in segments).strip()
+    if len(transcript) < 40 or not segments:
+        return None
+    return segments
+
+
+def _supadata_native_enabled() -> bool:
+    """Paid native lookup runs only behind a configured service credential.
+
+    ``_require_api_key`` allows every caller when ``EVENTRELAY_API_KEY`` is
+    unset. Spending Supadata credits on that open path is refused.
+    """
+
+    return bool(os.getenv("SUPADATA_API_KEY", "").strip()) and bool(
+        os.getenv("EVENTRELAY_API_KEY", "").strip()
+    )
+
+
+def _fetch_supadata_native(video_url: str, language: str) -> list[dict[str, Any]] | None:
+    """Existing captions only (`mode=native`). No key, no request."""
+
+    if not _supadata_native_enabled():
+        return None
+    api_key = os.getenv("SUPADATA_API_KEY", "").strip()
+    video_id = extract_youtube_video_id(video_url)
+    query = urlencode(
+        {
+            "url": f"https://www.youtube.com/watch?v={video_id}",
+            "lang": language,
+            "text": "false",
+            "mode": "native",
+        }
+    )
+    request = UrlRequest(
+        f"{SUPADATA_TRANSCRIPT_URL}?{query}",
+        headers={"x-api-key": api_key, "accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            status = getattr(response, "status", 200)
+            raw = response.read()
+    except HTTPError as exc:
+        logger.warning("supadata native status %s", exc.code)
+        return None
+    except (URLError, TimeoutError, OSError) as exc:
+        logger.warning("supadata native request failed: %s", type(exc).__name__)
+        return None
+    if status != 200:
+        logger.warning("supadata native status %s", status)
+        return None
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return _segments_from_supadata_payload(payload)
+
+
+def _transcript_json(body: dict[str, Any], billable: int) -> JSONResponse:
+    response = JSONResponse(content=body)
+    response.headers["x-billable-requests"] = str(billable)
+    return response
+
+
 def _require_api_key(provided: str | None) -> None:
     expected = os.getenv("EVENTRELAY_API_KEY", "").strip()
     if expected and not hmac.compare_digest(provided or "", expected):
@@ -213,6 +314,7 @@ async def health() -> dict[str, Any]:
         "video_path_ready": readiness["ready"],
         "caption_transport": readiness["transport"],
         "caption_transport_required": readiness["required"],
+        "supadata_native_configured": _supadata_native_enabled(),
     }
 
 
@@ -227,28 +329,60 @@ async def transcript_action(
     transport_readiness = _caption_transport_readiness()
 
     if not transport_readiness["ready"]:
-        return {
-            "success": False,
-            "video_url": payload.video_url,
-            "metadata": {
-                "video_id": video_id,
-                "caption_transport": transport_readiness["transport"],
+        native_segments = None
+        if _supadata_native_enabled():
+            native_segments = await asyncio.to_thread(
+                _fetch_supadata_native, payload.video_url, payload.language
+            )
+        if native_segments:
+            native_text = " ".join(segment["text"] for segment in native_segments).strip()
+            return _transcript_json(
+                {
+                    "success": True,
+                    "video_url": payload.video_url,
+                    "metadata": {
+                        "video_id": video_id,
+                        "caption_transport": "supadata_native",
+                    },
+                    "transcript": {
+                        "text": native_text,
+                        "segments": native_segments,
+                        "source": "supadata-native",
+                    },
+                    "outputs": {},
+                    "errors": [],
+                    "orchestration_meta": {
+                        "processing_time": round(time.perf_counter() - started, 4),
+                        "agents_used": ["supadata-native"],
+                    },
+                },
+                1,
+            )
+        return _transcript_json(
+            {
+                "success": False,
+                "video_url": payload.video_url,
+                "metadata": {
+                    "video_id": video_id,
+                    "caption_transport": transport_readiness["transport"],
+                },
+                "transcript": {
+                    "text": "",
+                    "segments": [],
+                    "source": "unavailable",
+                    "error": "Hosted caption transport is not configured.",
+                },
+                "outputs": {},
+                "errors": [
+                    "A rotating residential caption transport is required in this environment."
+                ],
+                "orchestration_meta": {
+                    "processing_time": round(time.perf_counter() - started, 4),
+                    "agents_used": [],
+                },
             },
-            "transcript": {
-                "text": "",
-                "segments": [],
-                "source": "unavailable",
-                "error": "Hosted caption transport is not configured.",
-            },
-            "outputs": {},
-            "errors": [
-                "A rotating residential caption transport is required in this environment."
-            ],
-            "orchestration_meta": {
-                "processing_time": round(time.perf_counter() - started, 4),
-                "agents_used": [],
-            },
-        }
+            0,
+        )
 
     try:
         segments = await asyncio.wait_for(
