@@ -22,9 +22,10 @@ import {
 import {
   assertDurableVideoPackStorageConfigured,
   claimPackProcessing,
-  getPackRecord,
+  getPackRecordWithMeta,
   isProcessingStale,
   putPackRecord,
+  VideoPackIdentityConflictError,
   type VideoPackRecord,
 } from '@/lib/video-pack-store';
 import { applyKeyframeImageHonesty } from '@/lib/keyframe-image-path';
@@ -540,7 +541,20 @@ async function handleIdentityPackPostInner(request: Request): Promise<Response> 
   const { identity } = resolved;
   const sourceHash = identity.provenance.source_hash;
 
-  const existing = await getPackRecord(sourceHash);
+  const existingLookup = await getPackRecordWithMeta(sourceHash);
+  if (existingLookup.outcome === 'identity_conflict') {
+    return NextResponse.json(
+      { status: 'error', error: 'Stored pack source identity requires review' },
+      { status: 409 },
+    );
+  }
+  if (existingLookup.outcome === 'store_error') {
+    return NextResponse.json(
+      { status: 'error', error: 'Video pack store read failed; no extraction was started.' },
+      { status: 503 },
+    );
+  }
+  const existing = existingLookup.outcome === 'hit' ? existingLookup.record : null;
   const existingVideoId = existing?.state === 'ready' ? existing.pack.video_id : existing?.video_id;
   const existingSource = existing?.state === 'ready' ? existing.pack.source_url : existing?.source_url;
   if (existing && (existingVideoId !== identity.video_id || existingSource !== identity.source_url)) {
@@ -588,6 +602,12 @@ async function handleIdentityPackPostInner(request: Request): Promise<Response> 
     );
   } catch (error) {
     await admission.release();
+    if (error instanceof VideoPackIdentityConflictError) {
+      return NextResponse.json(
+        { status: 'error', error: error.message },
+        { status: 409 },
+      );
+    }
     const message = error instanceof Error ? error.message : 'Video pack claim failed.';
     return NextResponse.json({ status: 'error', error: message }, { status: 503 });
   }
@@ -651,26 +671,49 @@ async function handleIdentityPackGetInner(request: Request): Promise<Response> {
         { status: 400 },
       );
     }
-    const record = await getPackRecord(sourceHash);
-    if (!record) {
+    const lookup = await getPackRecordWithMeta(sourceHash);
+    if (lookup.outcome === 'identity_conflict') {
+      return NextResponse.json(
+        { status: 'error', error: 'Stored pack source identity requires review' },
+        { status: 409 },
+      );
+    }
+    if (lookup.outcome === 'store_error') {
+      return NextResponse.json(
+        { status: 'error', error: 'Video pack store read failed.' },
+        { status: 503 },
+      );
+    }
+    if (lookup.outcome === 'miss') {
       return NextResponse.json({ status: 'error', error: 'Video pack not found' }, { status: 404 });
     }
-    return recordToResponse(record);
+    return recordToResponse(lookup.record);
   }
 
   const resolved = resolveIdentityFromFields(rawId, rawUrl);
   if (resolved instanceof NextResponse) {
     return resolved;
   }
-  const record = await getPackRecord(resolved.identity.provenance.source_hash);
-  if (!record) {
+  const lookup = await getPackRecordWithMeta(resolved.identity.provenance.source_hash);
+  if (lookup.outcome === 'identity_conflict') {
+    return NextResponse.json(
+      { status: 'error', error: 'Stored pack source identity requires review' },
+      { status: 409 },
+    );
+  }
+  if (lookup.outcome === 'store_error') {
+    return NextResponse.json(
+      { status: 'error', error: 'Video pack store read failed.' },
+      { status: 503 },
+    );
+  }
+  if (lookup.outcome === 'miss') {
     return NextResponse.json({ status: 'error', error: 'Video pack not found' }, { status: 404 });
   }
-  return recordToResponse(record);
+  return recordToResponse(lookup.record);
 }
 
 /** Pack GET never starts extraction. */
 export async function handleIdentityPackGet(request: Request): Promise<Response> {
   return ensureBillableHeader(await handleIdentityPackGetInner(request), '0');
 }
-

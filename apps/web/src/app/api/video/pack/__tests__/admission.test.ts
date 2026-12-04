@@ -175,6 +175,56 @@ describe('POST /api/video/pack admission (#2214)', () => {
     expect(started).toHaveLength(0);
   });
 
+  it('does not meter or start work when the durable pack source is noncanonical', async () => {
+    const { POST, started, store } = await load();
+    const { identityHash } = await import('@/lib/video-pack');
+    let quotaCalls = 0;
+    const sourceHash = identityHash(VIDEO_A);
+    const noncanonical = {
+      state: 'processing',
+      video_id: VIDEO_A,
+      source_url: `https://youtu.be/${VIDEO_A}`,
+      source_hash: sourceHash,
+      id: `vp:v0:${VIDEO_A}`,
+      started_at: new Date().toISOString(),
+    };
+    store.setVideoPackRedisForTests({
+      get: async <T>(key: string) => (key.endsWith(sourceHash) ? noncanonical as T : null),
+      set: async () => 'OK',
+      eval: async <T>() => {
+        quotaCalls += 1;
+        throw new Error('unexpected metering');
+      },
+    });
+
+    const response = await POST(post({ video_id: VIDEO_A }));
+
+    expect(response.status).toBe(409);
+    expect(quotaCalls).toBe(0);
+    expect(started).toHaveLength(0);
+  });
+
+  it('fails closed before metering when the durable pack lookup errors', async () => {
+    const { POST, started, store } = await load();
+    let quotaCalls = 0;
+    store.setVideoPackRedisForTests({
+      get: async () => {
+        throw new Error('pack store read failed');
+      },
+      set: async () => 'OK',
+      eval: async <T>() => {
+        quotaCalls += 1;
+        throw new Error('unexpected metering');
+      },
+    });
+
+    const response = await POST(post({ video_id: VIDEO_A }));
+
+    expect(response.status).toBe(503);
+    expect(quotaCalls).toBe(0);
+    expect(started).toHaveLength(0);
+  });
+
   it('emits a machine-readable start receipt without the raw email', async () => {
     resolveTrustedBillingEmail.mockResolvedValue('someone@example.com');
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
