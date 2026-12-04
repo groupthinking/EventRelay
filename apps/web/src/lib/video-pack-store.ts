@@ -26,6 +26,7 @@ export type PackStoreSignal = {
 export type PackLookupResult =
   | { outcome: 'hit'; record: VideoPackRecord; store: PackStoreSignal }
   | { outcome: 'miss'; store: PackStoreSignal }
+  | { outcome: 'identity_conflict'; store: PackStoreSignal }
   | { outcome: 'store_error'; store: PackStoreSignal; error: string };
 
 export type PackProcessingIdentity = {
@@ -57,6 +58,13 @@ export type VideoPackRecord =
       error: string;
       failed_at: string;
     };
+
+export class VideoPackIdentityConflictError extends Error {
+  constructor() {
+    super('Stored pack source identity requires review');
+    this.name = 'VideoPackIdentityConflictError';
+  }
+}
 
 export type VideoPackRedisClient = {
   get<TData = unknown>(key: string): Promise<TData | null>;
@@ -90,6 +98,21 @@ if ok and type(current) == 'string' then
 end
 if not ok or type(current) ~= 'table' then
   return claim()
+end
+
+local current_identity = current
+if current['state'] == 'ready' then
+  current_identity = current['pack']
+end
+if (current['state'] == 'ready' or current['state'] == 'processing' or current['state'] == 'error')
+  and type(current_identity) == 'table' then
+  local current_video_id = current_identity['video_id']
+  local current_source_url = current_identity['source_url']
+  if current_video_id ~= nil or current_source_url ~= nil then
+    if current_video_id ~= ARGV[5] or current_source_url ~= ARGV[6] then
+      return { 'identity_conflict', raw }
+    end
+  end
 end
 
 local allow_ready_reclaim = ARGV[4] == '1'
@@ -157,6 +180,7 @@ export function packLookupFailureEnvelope(
 
 function packLookupLogReasonCode(lookup: PackLookupResult): string | undefined {
   if (lookup.outcome === 'miss') return 'HOSTED_PACK_NOT_FOUND';
+  if (lookup.outcome === 'identity_conflict') return 'VIDEO_PACK_SOURCE_IDENTITY_CONFLICT';
   if (lookup.outcome === 'store_error') return 'HOSTED_PACK_STORE_ERROR';
   if (lookup.outcome === 'hit') {
     if (lookup.record.state === 'error') return 'HOSTED_PACK_EXTRACT_FAILED';
@@ -262,7 +286,7 @@ function asRecord(value: unknown): VideoPackRecord | null {
   return null;
 }
 
-function decodeRecord(value: unknown): VideoPackRecord | null {
+function decodeJsonValue(value: unknown): unknown {
   let decoded = value;
   for (let attempt = 0; attempt < 2 && typeof decoded === 'string'; attempt += 1) {
     try {
@@ -271,7 +295,34 @@ function decodeRecord(value: unknown): VideoPackRecord | null {
       return null;
     }
   }
-  return asRecord(decoded);
+  return decoded;
+}
+
+function hasNoncanonicalSourceIdentity(value: unknown): boolean {
+  const decoded = decodeJsonValue(value);
+  if (decoded === null || typeof decoded !== 'object') return false;
+  const row = decoded as Record<string, unknown>;
+  let identity: Record<string, unknown> | null = null;
+  if (row.state === 'ready' && row.pack !== null && typeof row.pack === 'object') {
+    identity = row.pack as Record<string, unknown>;
+  } else if (row.state === 'processing' || row.state === 'error') {
+    identity = row;
+  }
+  if (!identity || (identity.video_id === undefined && identity.source_url === undefined)) return false;
+  if (
+    typeof identity.video_id !== 'string' ||
+    resolveYouTubeSourceId(identity.video_id) !== identity.video_id
+  ) {
+    return true;
+  }
+  return (
+    typeof identity.source_url !== 'string' ||
+    identity.source_url !== canonicalYouTubeSource(identity.video_id)
+  );
+}
+
+function decodeRecord(value: unknown): VideoPackRecord | null {
+  return asRecord(decodeJsonValue(value));
 }
 
 function readLocalPackRecord(key: string, sourceHash: string): VideoPackRecord | null {
@@ -294,6 +345,18 @@ export async function getPackRecordWithMeta(sourceHash: string): Promise<PackLoo
   if (redis) {
     try {
       const raw = await redis.get<unknown>(key);
+      if (hasNoncanonicalSourceIdentity(raw)) {
+        const conflict: PackLookupResult = { outcome: 'identity_conflict', store: baseSignal };
+        logPackStoreEvent({
+          event: 'pack_get',
+          source_hash: sourceHash,
+          outcome: conflict.outcome,
+          reason_code: packLookupLogReasonCode(conflict),
+          backend: baseSignal.backend,
+          duration_ms: Date.now() - started,
+        });
+        return conflict;
+      }
       const parsed = decodeRecord(raw);
       if (parsed && recordHash(parsed) === sourceHash) {
         memoryStore.set(key, parsed);
@@ -307,6 +370,20 @@ export async function getPackRecordWithMeta(sourceHash: string): Promise<PackLoo
           duration_ms: Date.now() - started,
         });
         return hit;
+      }
+      const localRecord = memoryStore.get(key);
+      if (localRecord && hasNoncanonicalSourceIdentity(localRecord)) {
+        const conflict: PackLookupResult = { outcome: 'identity_conflict', store: baseSignal };
+        logPackStoreEvent({
+          event: 'pack_get',
+          source_hash: sourceHash,
+          outcome: conflict.outcome,
+          reason_code: packLookupLogReasonCode(conflict),
+          backend: baseSignal.backend,
+          cache: 'memory',
+          duration_ms: Date.now() - started,
+        });
+        return conflict;
       }
       const local = readLocalPackRecord(key, sourceHash);
       if (local) {
@@ -358,6 +435,22 @@ export async function getPackRecordWithMeta(sourceHash: string): Promise<PackLoo
     }
   }
 
+  const localRecord = memoryStore.get(key);
+  if (localRecord && hasNoncanonicalSourceIdentity(localRecord)) {
+    const conflict: PackLookupResult = {
+      outcome: 'identity_conflict',
+      store: { backend: 'memory', ok: true },
+    };
+    logPackStoreEvent({
+      event: 'pack_get',
+      source_hash: sourceHash,
+      outcome: conflict.outcome,
+      reason_code: packLookupLogReasonCode(conflict),
+      backend: 'memory',
+      duration_ms: Date.now() - started,
+    });
+    return conflict;
+  }
   const local = readLocalPackRecord(key, sourceHash);
   if (local) {
     const hit: PackLookupResult = { outcome: 'hit', record: local, store: { backend: 'memory', ok: true } };
@@ -442,6 +535,8 @@ export async function claimPackProcessing(
           new Date(now.getTime() - PROCESSING_STALE_MS).toISOString(),
           identity.source_hash,
           reclaimReady,
+          identity.video_id,
+          identity.source_url,
         ],
       );
       if (!Array.isArray(result) || result.length < 2) {
@@ -450,6 +545,9 @@ export async function claimPackProcessing(
       if (result[0] === 'claimed') {
         memoryStore.set(key, processing);
         return 'claimed';
+      }
+      if (result[0] === 'identity_conflict') {
+        throw new VideoPackIdentityConflictError();
       }
       const current = decodeRecord(result[1]);
       if (result[0] === 'existing' && current) {
@@ -464,7 +562,9 @@ export async function claimPackProcessing(
   }
 
   const local = memoryStore.get(key);
-  if (local && !hasCanonicalSource(local)) throw new Error('Stored pack source identity requires review');
+  if (local && (!hasCanonicalSource(local) || hasNoncanonicalSourceIdentity(local))) {
+    throw new VideoPackIdentityConflictError();
+  }
   if (local?.state === 'ready' && !options.reclaimReady) {
     return local;
   }
@@ -487,4 +587,3 @@ export function setVideoPackRedisForTests(redis: VideoPackRedisClient | null): v
 export function seedVideoPackRecordForTests(record: VideoPackRecord): void {
   memoryStore.set(packStoreKey(recordHash(record)), record);
 }
-

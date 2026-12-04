@@ -34,4 +34,12 @@ describe('pricing catalog copy', () => {
     expect(pricingPage).not.toContain('1900');
     expect(pricingPage).not.toContain('18000');
   });
+
+  it('defines the path to production and paying without inventing checkout states', () => {
+    expect(pricingPage).toContain('Path to production and paying');
+    expect(pricingPage).toContain('1. Start in Core');
+    expect(pricingPage).toContain('2. Upgrade to {WORKFLOW_PRO_PRODUCT_NAME}');
+    expect(pricingPage).toContain('3. Move into Maintain or Ship');
+    expect(pricingPage).toContain('Maintain and Ship are operator-led offers');
+  });
 });

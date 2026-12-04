@@ -28,6 +28,13 @@ afterEach(() => {
 });
 
 describe('HomePasteForm', () => {
+  it('offers one URL field and one task action, without nonfunctional focus modes', () => {
+    render(<HomePasteForm />);
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Get tasks' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Focus' })).toBeNull();
+  });
   it('identifies an invalid YouTube URL and announces the existing error', () => {
     mocks.submitHomePaste.mockReturnValue(null);
     render(<HomePasteForm />);

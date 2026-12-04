@@ -862,7 +862,7 @@ export default function StudioIdeChat({
               isExtracting
                 ? 'Extracting video pack…'
                 : canChat
-                  ? 'Ask a question or paste a URL…'
+                  ? onSubmitUrl ? 'Ask a question or paste a URL…' : 'Ask about this video…'
                   : canSubmitUrlInChat
                     ? 'Paste a YouTube link…'
                     : 'Run a video first'

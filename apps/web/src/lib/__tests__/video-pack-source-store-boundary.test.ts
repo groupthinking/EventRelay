@@ -9,10 +9,10 @@ it('rejects poisoned memory records at the shared read boundary', async () => {
   seedVideoPackRecordForTests({ ...processing, source_url: 'https://attacker.example/video' });
   expect(await getPackRecord(hash)).toBeNull();
 });
-it('rejects poisoned ready Redis records and never caches them', async () => {
+it('surfaces a poisoned ready Redis source as a conflict and never caches it', async () => {
   const poisoned = { state: 'ready', pack: { video_id: id, source_url: 'https://attacker.example/video', provenance: { source_hash: hash }, transcript: { full_text: 'hostile' } } } as VideoPackRecord;
   setVideoPackRedisForTests({ get: async <T>() => poisoned as T, set: async () => 'OK', eval: async <T>() => null as T });
-  expect((await getPackRecordWithMeta(hash)).outcome).toBe('miss');
+  expect((await getPackRecordWithMeta(hash)).outcome).toBe('identity_conflict');
   setVideoPackRedisForTests(null);
   expect(await getPackRecord(hash)).toBeNull();
 });

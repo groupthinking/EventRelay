@@ -1,20 +1,24 @@
 import type { Metadata, Viewport } from 'next';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 import '@/styles/openai-template.css';
 import { StructuredData } from '@/components/StructuredData';
 import { AuthSessionProvider } from '@/components/AuthSessionProvider';
 
-const inter = Inter({
-  subsets: ['latin'],
+const inter = localFont({
+  src: './fonts/InterVariable.woff2',
+  weight: '100 900',
+  style: 'normal',
   display: 'swap',
   variable: '--font-body',
 });
 
-const jetBrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetBrainsMono = localFont({
+  src: './fonts/JetBrainsMono.ttf',
+  weight: '100 800',
+  style: 'normal',
   display: 'swap',
   variable: '--font-mono',
 });
@@ -67,7 +71,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#080808',
+  themeColor: '#020617',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,

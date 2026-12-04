@@ -26,6 +26,31 @@ describe('parseVerifiedBackendTranscript', () => {
       }),
     );
     expect(result?.segments).toHaveLength(1);
+    expect(result?.billableRequests).toBe(0);
+  });
+
+  it('marks a backend Supadata native caption as one billable request', () => {
+    const result = parseVerifiedBackendTranscript(
+      {
+        success: true,
+        transcript: {
+          text: transcript,
+          source: 'supadata-native',
+          segments: [{ start: 0, duration: 4, text: transcript }],
+        },
+      },
+      'https://www.youtube.com/watch?v=auJzb1D-fag',
+    );
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        success: true,
+        verified: true,
+        source: 'supadata-native',
+        acquisitionMethod: 'supadata-native',
+        billableRequests: 1,
+      }),
+    );
   });
 
   it('rejects model-derived backend text instead of relabelling it captions', () => {
