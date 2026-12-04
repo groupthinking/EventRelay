@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import FaqJsonLd from '@/components/marketing/FaqJsonLd';
+import BuyerPage, { metadata as buyerMetadata } from '../youtube-to-agent-tasks/page';
+import ComparePage, { metadata as compareMetadata } from '../compare/youextractor/page';
+import { SITEMAP_ROUTES } from '../sitemap';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
+
+describe('content pages', () => {
+  it.each([
+    ['/youtube-to-agent-tasks', buyerMetadata],
+    ['/compare/youextractor', compareMetadata],
+  ])('%s has a canonical, description and is indexable', (route, meta) => {
+    expect(meta.alternates?.canonical).toBe(route);
+    expect(String(meta.description).length).toBeGreaterThan(50);
+    expect(meta.robots).toMatchObject({ index: true, follow: true });
+    expect(SITEMAP_ROUTES as readonly string[]).toContain(route);
+  });
+
+  it.each([
+    ['/youtube-to-agent-tasks', buyerMetadata],
+    ['/compare/youextractor', compareMetadata],
+  ])('%s has route-specific social metadata', (route, meta) => {
+    expect(meta.openGraph).toMatchObject({
+      type: 'website',
+      locale: 'en_US',
+      siteName: 'UVAI',
+      url: `https://uvai.io${route}`,
+      title: meta.title,
+      description: meta.description,
+    });
+    expect(meta.twitter).toMatchObject({
+      card: 'summary_large_image',
+      creator: '@groupthinking',
+      title: meta.title,
+      description: meta.description,
+    });
+  });
+
+  it('escapes FAQ JSON-LD script delimiters without changing its data', () => {
+    const items = [{ question: 'Is <script> safe?', answer: '</script><img src=x>' }];
+    const html = renderToStaticMarkup(createElement(FaqJsonLd, { items }));
+    const json = html.match(/<script type="application\/ld\+json">(.*)<\/script>/)?.[1];
+    expect(json).toBeDefined();
+    expect(json).not.toContain('<');
+    expect(JSON.parse(json!)).toMatchObject({
+      mainEntity: [{ name: items[0].question, acceptedAnswer: { text: items[0].answer } }],
+    });
+  });
+
+  it('describes pack response states, identity and optional evidence accurately', () => {
+    const text = renderToStaticMarkup(createElement(BuyerPage));
+    expect(text).toContain('short-window throttling');
+    expect(text).toContain('Retry-After');
+    expect(text).toContain('source identity');
+    expect(text).toContain('grounded_spec.contentHash');
+    expect(text).toContain('status: error');
+    expect(text).toContain('status: available');
+    expect(text).toContain('Review tasks missing citations or checks');
+  });
+
+  it('describes the extraction model and optional task evidence accurately', () => {
+    const text = renderToStaticMarkup(createElement(ComparePage));
+    expect(text).toContain('Gemini 3.8 Flash');
+    expect(text).not.toContain('Vercel AI Gateway');
+    expect(text).toContain('when available');
+  });
+});
