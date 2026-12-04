@@ -13,4 +13,24 @@ describe('content pages', () => {
     expect(meta.robots).toMatchObject({ index: true, follow: true });
     expect(SITEMAP_ROUTES as readonly string[]).toContain(route);
   });
+
+  it.each([
+    ['/youtube-to-agent-tasks', buyerMetadata],
+    ['/compare/youextractor', compareMetadata],
+  ])('%s has route-specific social metadata', (route, meta) => {
+    expect(meta.openGraph).toMatchObject({
+      type: 'website',
+      locale: 'en_US',
+      siteName: 'UVAI',
+      url: `https://uvai.io${route}`,
+      title: meta.title,
+      description: meta.description,
+    });
+    expect(meta.twitter).toMatchObject({
+      card: 'summary_large_image',
+      creator: '@groupthinking',
+      title: meta.title,
+      description: meta.description,
+    });
+  });
 });

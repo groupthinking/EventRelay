@@ -9,12 +9,24 @@ import ContentPageShell, {
 import FaqJsonLd, { type FaqItem } from '@/components/marketing/FaqJsonLd';
 import { workflowProPriceLabel } from '@/lib/billing/checkout-config';
 
+const title = 'Turn a YouTube tutorial into tasks a coding agent can run';
+const description =
+  'Paste a YouTube URL and get a Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks that Cursor, Claude Code, or any agent can work from.';
+
 export const metadata: Metadata = {
-  title: 'Turn a YouTube tutorial into tasks a coding agent can run',
-  description:
-    'Paste a YouTube URL and get a Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks that Cursor, Claude Code, or any agent can work from.',
+  title,
+  description,
   alternates: { canonical: '/youtube-to-agent-tasks' },
   robots: { index: true, follow: true },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    siteName: 'UVAI',
+    url: 'https://uvai.io/youtube-to-agent-tasks',
+    title,
+    description,
+  },
+  twitter: { card: 'summary_large_image', creator: '@groupthinking', title, description },
 };
 
 const FAQ: readonly FaqItem[] = [

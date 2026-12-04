@@ -8,12 +8,24 @@ import ContentPageShell, {
 import FaqJsonLd, { type FaqItem } from '@/components/marketing/FaqJsonLd';
 import { workflowProPriceLabel } from '@/lib/billing/checkout-config';
 
+const title = 'UVAI vs YouExtractor: when to use each for YouTube tutorials';
+const description =
+  'YouExtractor rebuilds a tutorial into project files. UVAI turns a video into source-linked tasks with proposed checks for you or your coding agent. A comparison of what each does.';
+
 export const metadata: Metadata = {
-  title: 'UVAI vs YouExtractor: when to use each for YouTube tutorials',
-  description:
-    'YouExtractor rebuilds a tutorial into project files. UVAI turns a video into source-linked tasks with proposed checks for you or your coding agent. A comparison of what each does.',
+  title,
+  description,
   alternates: { canonical: '/compare/youextractor' },
   robots: { index: true, follow: true },
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    siteName: 'UVAI',
+    url: 'https://uvai.io/compare/youextractor',
+    title,
+    description,
+  },
+  twitter: { card: 'summary_large_image', creator: '@groupthinking', title, description },
 };
 
 /** Date the YouExtractor column was last checked against youextractor.me. */
