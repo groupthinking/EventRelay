@@ -14,9 +14,10 @@
   --uvai-ink: #ffffff;
   --uvai-ink-soft: #f0f0f0;
   --uvai-ink-faint: #d4d4d4;
-  --uvai-accent: #3b8bff;
-  --uvai-accent-hover: #6aa8ff;
-  --uvai-accent-ink: #8fbcff;
+  --uvai-accent: #5eead4;
+  --uvai-accent-hover: #99f6e4;
+  --uvai-accent-ink: #99f6e4;
+  --uvai-on-accent: #042f2e;
   --uvai-focus-ring: #ffdd00;
 }
 
@@ -29,9 +30,10 @@
   --uvai-ink: #000000;
   --uvai-ink-soft: #1a1a1a;
   --uvai-ink-faint: #333333;
-  --uvai-accent: #0a3fb0;
-  --uvai-accent-hover: #082f85;
-  --uvai-accent-ink: #0a3fb0;
+  --uvai-accent: #065f46;
+  --uvai-accent-hover: #064e3b;
+  --uvai-accent-ink: #065f46;
+  --uvai-on-accent: #ffffff;
   --uvai-focus-ring: #8a2be2;
 }
 
@@ -111,7 +113,7 @@ nav.template-nav {
   height: 32px;
   border-radius: 8px;
   background: var(--uvai-accent);
-  color: #ffffff;
+  color: var(--uvai-on-accent);
 }
 
 .uvai-rail-links {
@@ -319,7 +321,7 @@ nav.template-nav {
     border: 0;
     border-radius: 999px;
     background: var(--uvai-accent);
-    color: #ffffff;
+    color: var(--uvai-on-accent);
     cursor: pointer;
     flex-shrink: 0;
     transition: background 150ms ease;

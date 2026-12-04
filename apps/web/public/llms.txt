@@ -10,6 +10,16 @@ This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-
 - [Studio](https://uvai.io/studio): inspect the transcript, chapters, keyframes, tasks and proposed checks; export tasks
 - [Pricing](https://uvai.io/pricing): Core plan (no price listed on the page); Workflow Pro is $39/month or $390/year; or self-host the MIT source. Stripe Checkout shows the exact amount before payment.
 
+Paste a YouTube URL. The video extractor is Gemini 3.8 Flash through the Vercel AI Gateway (`google/gemini-3.8-flash`). Video Pack persistence is Upstash REST (`KV_REST_API_*` or `UPSTASH_REDIS_REST_*`).
+
+YouTube is the ingest source. TikTok, Instagram, X, and Facebook URLs are not accepted.
+
+## Pricing
+
+- Workflow Pro: $39/mo and $390/yr
+- Maintain: $199/mo per live product
+- Ship: per-job quote
+
 ## API (for developers and coding agents)
 
 - [API reference](https://uvai.io/docs/api)
@@ -17,6 +27,29 @@ This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-
 - `GET https://uvai.io/api/video/pack?video_id=VIDEO_ID` polls a pack: HTTP 202 while processing, HTTP 200 with the pack when ready
 - `GET https://uvai.io/api` returns the service descriptor (name, version, status)
 - Example: `GET https://uvai.io/api/video/pack?video_id=auJzb1D-fag` returns a cached sample pack
+
+- `POST /api/video/pack` starts or reuses a pack. A new extraction responds `202` with `x-billable-requests: 1` and consumes one daily admission slot. A stored pack responds with `x-billable-requests: 0`.
+- `GET /api/video/pack` reads a pack by `video_id`, `url`, or `source_hash`. `x-billable-requests: 0`.
+- `POST /api/transcribe` fetches a transcript. `code` is `verified_transcript` when captions were acquired, `derived_context_only` (HTTP 206) when only search context was found, or `transcription_unavailable` when nothing usable came back.
+- `POST /api/mcp` is the Video Pack MCP server. Tools: `video_pack_create`, `video_pack_read`. Create uses the same admission gate as `POST /api/video/pack`.
+
+## MCP
+
+Streamable HTTP JSON at `https://uvai.io/api/mcp`. When `EVENTRELAY_API_KEY` is set on the deployment, send it as `x-api-key` or `Authorization: Bearer`. The server does not scrape the web and does not generate transcripts.
+
+```json
+{
+  "mcpServers": {
+    "uvai": {
+      "url": "https://uvai.io/api/mcp"
+    }
+  }
+}
+```
+
+## Captions
+
+Watch-page YouTube captions are tried first and are not billed to Supadata. If `SUPADATA_API_KEY` is set, a miss may call Supadata `GET /v1/transcript` with `mode=native` only (existing captions, 1 credit, including HTTP 206). `mode=generate` is not used.
 
 ## Limits
 

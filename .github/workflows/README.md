@@ -33,6 +33,16 @@ workflow; this README is the index.
 
 ## Key Workflows
 
+### PR Iteration Loop — `pr-iteration-loop.md`
+
+The checkpoint seed scans workflow runs in newest-first order and stops after
+the first page containing a run older than seven days. If selection fails,
+inspect the `Select deterministic checkpoint seed` step and the Actions API
+response before retrying. When changing this scan, preserve the seven-day
+boundary and oldest-failure priority, run
+`python -m pytest -o addopts='' tests/unit/test_pr_iteration_run_pagination.py`,
+and regenerate the lock with `gh aw compile pr-iteration-loop --validate --approve`.
+
 ### CodeQL Analysis — `codeql-analysis.yml`
 
 Static analysis for security vulnerabilities and code-quality issues using
