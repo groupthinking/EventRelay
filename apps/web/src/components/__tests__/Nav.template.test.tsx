@@ -150,8 +150,12 @@ describe('Nav template routing semantics', () => {
     expect(css).toContain('.uvai-rail-shell[data-collapsed=\'true\'] .uvai-rail-cta');
   });
 
-  it('mounts the Webflow/MDN rail sidebar on operational and documentation routes', () => {
-    for (const page of ['../../app/docs/api/page.tsx', '../../app/pricing/page.tsx', '../../app/privacy/page.tsx', '../../app/terms/page.tsx']) {
+  it('mounts the topbar on pricing and API docs and the rail on legal routes', () => {
+    for (const page of ['../../app/docs/api/page.tsx', '../../app/pricing/page.tsx']) {
+      const src = readFileSync(join(here, page), 'utf8');
+      expect(src).toContain('<Nav />');
+    }
+    for (const page of ['../../app/privacy/page.tsx', '../../app/terms/page.tsx']) {
       const src = readFileSync(join(here, page), 'utf8');
       expect(src).toContain('<Nav variant="rail"');
     }

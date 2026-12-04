@@ -791,8 +791,9 @@ describe('studio-pipeline-status', () => {
     expect(studio).toContain('studioResolveAutoSelectedPackId');
     expect(studio).toContain('studioPackIdentity');
     expect(studio).toContain('hasPackIdentity');
-    // Combobox change still drives selection via the store.
-    expect(studio).toMatch(/onChange=\{\(event\) => selectVideo\(event\.target\.value \|\| null\)\}/);
+    // Combobox changes resolve the saved video before updating selection and URL.
+    expect(studio).toContain('selectVideo(video?.id ?? null)');
+    expect(studio).toContain('if (video) setUrl(video.url)');
   });
 });
 

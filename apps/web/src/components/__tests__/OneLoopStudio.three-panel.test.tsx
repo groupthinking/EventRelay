@@ -345,6 +345,7 @@ describe('OneLoopStudio IDE shell', () => {
 
     // Select the failed pack manually -> shows retry banner.
     fireEvent.change(savedSelect, { target: { value: 'failed-pack' } });
+    expect(useDashboardStore.getState().selectedVideoId).toBe('failed-pack');
     expect(screen.getByTestId('studio-transcript-retry')).toBeTruthy();
 
     // Switch to a complete video -> error banner clears immediately.
@@ -352,8 +353,12 @@ describe('OneLoopStudio IDE shell', () => {
       useDashboardStore.setState({ videos: [failedPackVideo, completePackVideo] });
     });
     fireEvent.change(savedSelect, { target: { value: 'complete-pack' } });
+    expect(useDashboardStore.getState().selectedVideoId).toBe('complete-pack');
     expect(screen.queryByTestId('studio-transcript-retry')).toBeNull();
     expect((screen.getByLabelText('YouTube URL') as HTMLInputElement).value).toBe(completePackVideo.url);
+
+    fireEvent.change(savedSelect, { target: { value: '' } });
+    expect(useDashboardStore.getState().selectedVideoId).toBeNull();
 
     // Select failed pack again, then start a new Analyze run -> error clears immediately.
     fireEvent.change(savedSelect, { target: { value: 'failed-pack' } });
