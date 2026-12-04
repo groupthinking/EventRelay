@@ -51,7 +51,7 @@ describe('content pages', () => {
   });
 
   it('describes pack response states, identity and optional evidence accurately', () => {
-    const text = renderToStaticMarkup(createElement(BuyerPage)).replace(/<[^>]+>/g, '');
+    const text = renderToStaticMarkup(createElement(BuyerPage));
     expect(text).toContain('short-window throttling');
     expect(text).toContain('Retry-After');
     expect(text).toContain('source identity');
@@ -62,7 +62,7 @@ describe('content pages', () => {
   });
 
   it('describes the extraction model and optional task evidence accurately', () => {
-    const text = renderToStaticMarkup(createElement(ComparePage)).replace(/<[^>]+>/g, '');
+    const text = renderToStaticMarkup(createElement(ComparePage));
     expect(text).toContain('Gemini 3.8 Flash');
     expect(text).not.toContain('Vercel AI Gateway');
     expect(text).toContain('when available');
