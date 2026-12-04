@@ -1,9 +1,12 @@
 # UVAI▶ — Agent Instructions
 
 Grok Build (`grok --cwd <this-repo>`) appends this file to the system prompt; keep locked UVAI facts here.
-This is the live UVAI product repo (`uvai.io`, Vercel project `v0-uvai`).
 
-**Do not invent prices, catalog SKUs, or stack.** If a fact is not locked here, look it up in the repo or leave it unset.
+**Public brand:** UVAI▶ at https://uvai.io
+**Repo of record:** github.com/groupthinking/EventRelay
+**Live Vercel project:** `v0-uvai` (not Origin tmp project `uvai`)
+
+**Do not invent prices, catalog SKUs, or stack.** If a fact is not locked here, stop and ask — do not guess.
 
 ## Product (locked)
 
@@ -11,7 +14,7 @@ This is the live UVAI product repo (`uvai.io`, Vercel project `v0-uvai`).
 
 Paste a YouTube URL → hashed **Video Pack** → shipable architecture / build rails.
 
-The differentiator is **action / ship**, not transcription. Do not compete with Google on STT or models. Ride **Gemini 3.8 Flash via Vercel AI Gateway**.
+The differentiator is **action / ship**, not transcription. Do not compete with Google on STT or models. Ride **Gemini 3.8 Flash via Vercel AI Gateway** as the video-to-spec extractor (`google/gemini-3.8-flash`). Do not wait on Qwen. Do not self-host 80GB. Do not put an LLM in Origin wasm.
 
 ## Pricing (locked)
 
@@ -27,16 +30,16 @@ Do not invent other prices or imply Maintain / Ship checkout exists unless the r
 
 ## Pack store (locked)
 
-Video Pack persistence is **Upstash REST only** (`KV_REST_API_*`, or the equivalent `UPSTASH_REDIS_REST_*` pair the integration injects).
+Video Pack persistence is **Upstash REST only** (`KV_REST_API_*`, or the equivalent `UPSTASH_REDIS_REST_*` pair the integration injects). Sole pack store resource name: `upstash-uvai-pack`.
 
-**Official Redis TCP is not the pack store.** Do not add `redis://`, ioredis, or other TCP Redis clients for packs.
+**Official Redis TCP is not the pack store.** Do not add `redis://`, ioredis, or other TCP Redis clients for packs. Do not use TCP `STORAGE_REDIS_URL` / `redis-carmine-saddle` as the pack store.
 
 ## Already live (do not re-litigate)
 
-- Get Pro checkout
+- Get Pro checkout (Turnstile→Stripe)
 - Hashed Video Pack
 - UI unify — single skin; `/dashboard` and sibling skins redirect into the canonical studio
-- Pack-quality — architecture / artifacts / `stack.tools`; **no forced Shopify gate**
+- Pack-quality — architecture / artifacts / `stack.tools`; stack-checks grounded in pack tools — **no forced Shopify gate** on Cloudflare/X402 sources like `MNNfat_QP0E`
 
 ## Lineage backbone (locked)
 
@@ -50,7 +53,7 @@ UVAI▶
   → ExperienceOS
 ```
 
-**FORGE / Workbench / Living Notebook / VIZUL** are UX patterns only — not product brands and not parallel products.
+**FORGE / Workbench / Living Notebook / VIZUL** are UX patterns only — not product brands and not parallel products. Do not bounce work to forge, slingshot, reach, uvai-skills, ClipToAction, or Origin tmp project `uvai`. Origin is **not** Google G.A.T.E./GEAR; do not retarget to GEAR.
 
 ## Operating model (locked)
 
@@ -58,7 +61,7 @@ UVAI▶
 | --- | --- |
 | **UVAI Loop** | The standing ship |
 | **Chief of Staff** | Orchestration only — no codebase diving |
-| **Grok Build** | Repo-side checker (`grok --cwd`) |
+| **Grok Build** | Inspects/reviews repos via `grok --cwd` |
 | **Builder** | Stays off parallel UVAI cuts unless Loop asks |
 
 ## Authorized next cut
@@ -66,6 +69,10 @@ UVAI▶
 **Origin G.A.T.E.** only.
 
 `asRecord` / claim stay **held** unless that cut requires them. Do not start adjacent cuts (Mission Workspace, Agent Factory, ExperienceOS, FORGE-as-product, etc.) unless Loop asks.
+
+## Exit (locked)
+
+uvai.io distribution-ready **and** 50 distinct videos with real Video Packs. The 50/50 milestone is already met on the official list.
 
 ## G.A.T.E. vs Zero-Sim (locked)
 
@@ -81,10 +88,9 @@ UVAI▶
 
 - **Project rules:** this `AGENTS.md` (also `CLAUDE.md` if present). Grok walks repo root → cwd. Each file is capped at 10k characters.
 - **Skills:** auto-discovered from `.grok/skills/` (repo or cwd). Extra `[skills] paths` belong in `~/.grok/config.toml`, not project config.
-- **Project `.grok/config.toml`:** official docs honor **`[mcp_servers]` only** here. Do not add one unless sharing MCP servers. This repo has no committed project MCP config.
+- **Project `.grok/config.toml`:** official docs honor **`[mcp_servers]` only** here (`https://docs.x.ai/build/settings`). This repo ships GitHub and Vercel MCP stubs — no secrets in git. GitHub expands `GITHUB_TOKEN` as a Bearer header. Vercel MCP (`https://mcp.vercel.com`) is OAuth 2.1: do not send `Authorization: Bearer ${VERCEL_TOKEN}` (that skips Grok’s OAuth client). First use stores the grant in `~/.grok/mcp_credentials.json` (`/mcps` then `i` in the TUI). Leave the committed stubs; export `GITHUB_TOKEN` in the Grok launch shell. Do not re-run `grok mcp add` with double-quoted `${GITHUB_TOKEN}` (the shell would write the secret into the tracked file). Confirm what loaded: `grok --cwd <this-repo> inspect`.
 - **Existing Claude skills** in `.claude/skills/` load via Grok’s Claude compatibility. Do not duplicate them under `.grok/skills/` unless a Grok-native override is required.
 - **Workflows:** auto-discovered from `.grok/workflows/*.rhai` (already present). Treat as automation, not product lineage.
-- Confirm what loaded: `grok inspect --cwd <this-repo>`.
 
 ## Repo conventions
 
@@ -94,13 +100,18 @@ UVAI▶
 - No secrets in git. No mock/hardcoded data from production AI paths.
 - EventRelay code under `src/`, `mcp-servers/`, and related paths is the **internal runtime**. Do not rebrand it publicly as EventRelay.
 
+## Engineering rules (all agents)
+
+- Stack: Next.js 16 App Router (`apps/web`) + Python FastAPI (`src/`). Frontend on Vercel; backend on Cloud Run/Railway.
+- Critical path — always flag issues: `apps/web/src/app/api/video/pack/route.ts` + `apps/web/src/lib/video-pack.ts` (Video Pack pipeline; legacy `/api/pipeline` SSE routes were retired in #2322).
+- AI Gateway: env `AI_GATEWAY_API_KEY`. `/api/video/generate` was removed; do not recreate it as a Veo route.
+- TypeScript strict: no implicit `any` or unsafe assertions; every `fetch()` uses `AbortSignal.timeout()`; SSE streams call `controller.close()` in `finally`.
+- Never: return mock data from production AI paths, use a bare `catch` without logging, or commit secrets.
+- Agent coordination: read `.agent-inventory.md` (from `copilot-setup-steps.yml`) before starting. Do not duplicate an open bot PR, an `agent:claimed` issue, or a workflow owned in `.github/agent-registry.json`. Cloud agents have read-only GitHub access; a maintainer must apply `agent:claimed` and post `<!-- agent-claim: LOGIN -->`, then confirm the claim before the agent starts. Register automations in `.github/agent-registry.json`.
+
 ## Nightly audit (Jules)
 
-When running the nightly first-principles audit (status &gt; 400 or latency &gt; 200ms): analyze origin, remediate atomically, add a preventative guard. Manual dry-run:
-
-```bash
-PYTHONPATH=src python3 scripts/nightly_audit_agent.py --dry-run
-```
+When running the nightly first-principles audit (status &gt; 400 or latency &gt; 200ms): analyze origin, remediate atomically, add a preventative guard. Prefer hosted runtime logs and CI evidence over local stub auditors.
 
 ## Security dependency maintenance
 

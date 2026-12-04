@@ -1,157 +1,202 @@
 'use client';
 
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ReactNode, useState } from 'react';
+import {
+  Code2,
+  Film,
+  FolderOpen,
+  LayoutTemplate,
+  MessageSquare,
+  Wrench,
+} from 'lucide-react';
+import type { StudioActivityMode } from '@/lib/studio-ia-modes';
 import '@/styles/studio-cards.css';
+import '@/styles/studio-workbench.css';
 
-type StudioIdeShellProps = {
+export const MOBILE_PANES = ['video', 'chat', 'output'] as const;
+export type MobilePane = (typeof MOBILE_PANES)[number];
+
+const ACTIVITY_ITEMS = [
+  { id: 'video', label: 'Video', Icon: Film },
+  { id: 'agents', label: 'Agents', Icon: MessageSquare },
+  { id: 'tools', label: 'Tools', Icon: Wrench },
+  { id: 'files', label: 'Files', Icon: FolderOpen },
+  { id: 'canvas', label: 'Canvas', Icon: LayoutTemplate },
+  { id: 'code', label: 'Code', Icon: Code2 },
+] as const satisfies ReadonlyArray<{
+  id: StudioActivityMode;
+  label: string;
+  Icon: typeof Film;
+}>;
+
+/** Output-bound rail modes — reachable on mobile when Deliverables is open (rail is CSS-hidden ≤679px). */
+const OUTPUT_ACTIVITY_ITEMS = ACTIVITY_ITEMS.filter(
+  (item): item is (typeof ACTIVITY_ITEMS)[number] & {
+    id: 'tools' | 'files' | 'canvas' | 'code';
+  } =>
+    item.id === 'tools' ||
+    item.id === 'files' ||
+    item.id === 'canvas' ||
+    item.id === 'code',
+);
+
+export type StudioIdeShellProps = {
   toolbar: ReactNode;
   videoPane: ReactNode;
   chatPane: ReactNode;
   outputPane: ReactNode;
+  detailsRail?: ReactNode;
+  activityMode?: StudioActivityMode;
+  onActivityChange?: (mode: StudioActivityMode) => void;
 };
 
-const MIN_SIDE = 240;
-const MAX_SIDE = 560;
-const MIN_CHAT = 240;
-const RESIZE_STEP = 20;
-const MOBILE_PANES = ['video', 'chat', 'output'] as const;
-type MobilePane = (typeof MOBILE_PANES)[number];
+function mobilePaneFor(mode: StudioActivityMode): MobilePane {
+  switch (mode) {
+    case 'video':
+      return 'video';
+    case 'agents':
+      return 'chat';
+    case 'tools':
+    case 'files':
+    case 'canvas':
+    case 'code':
+      return 'output';
+    default: {
+      const _exhaustive: never = mode;
+      return _exhaustive;
+    }
+  }
+}
 
-function clampPaneWidth(value: number, maximum = MAX_SIDE): number {
-  return Math.min(Math.max(MIN_SIDE, maximum), Math.max(MIN_SIDE, value));
+function activityForMobilePane(
+  pane: MobilePane,
+  current: StudioActivityMode,
+): StudioActivityMode {
+  switch (pane) {
+    case 'video':
+      return 'video';
+    case 'chat':
+      return 'agents';
+    case 'output':
+      // Keep Tools/Files/Canvas/Code when already on Deliverables; default to Tools.
+      return mobilePaneFor(current) === 'output' ? current : 'tools';
+    default: {
+      const _exhaustive: never = pane;
+      return _exhaustive;
+    }
+  }
+}
+
+function contextLabel(mode: StudioActivityMode): string {
+  switch (mode) {
+    case 'video':
+    case 'agents':
+      return 'Agents';
+    case 'tools':
+      return 'Tools';
+    case 'files':
+      return 'Files';
+    case 'canvas':
+      return 'Canvas';
+    case 'code':
+      return 'Code';
+    default: {
+      const _exhaustive: never = mode;
+      return _exhaustive;
+    }
+  }
 }
 
 /**
- * Three-pane Studio IDE shell: top toolbar, then video | chat | output.
- * Side panes are resizable; widths persist per session in memory.
- *
- * Styled in the locked light card system (DESIGN_LANGUAGE.md):
- * white cards on soft blue-gray, airy spacing.
+ * Hybrid D stage shell (Cut 1 + site shell collapse):
+ * - Desktop: Builder-pattern activity rail + dominant video/pack stage + context rail.
+ * - Mobile (<=679px): stage-first tabs (Source | Conversation | Deliverables).
+ *   Deliverables exposes Tools · Files · Canvas · Code (same rail modes) so Preview /
+ *   Transcript / Code stay reachable without restoring deliverable dual-nav tabs.
+ * Media owns the first viewport; chat never eats the stage; no persona grid.
  */
 export default function StudioIdeShell({
   toolbar,
   videoPane,
   chatPane,
   outputPane,
+  detailsRail,
+  activityMode: controlledActivity,
+  onActivityChange,
 }: StudioIdeShellProps) {
-  const [mobilePane, setMobilePane] = useState<MobilePane>('chat');
-  const shellRef = useRef<HTMLDivElement>(null);
-  const panesRef = useRef<HTMLElement>(null);
-  const [leftWidth, setLeftWidth] = useState(280);
-  const [rightWidth, setRightWidth] = useState(340);
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
-  const [rightCollapsed, setRightCollapsed] = useState(false);
-  const [sideBudget, setSideBudget] = useState<number | null>(null);
+  const [uncontrolledActivity, setUncontrolledActivity] = useState<StudioActivityMode>('video');
+  const activityMode = controlledActivity ?? uncontrolledActivity;
+  const [contextCollapsed, setContextCollapsed] = useState(false);
+  const mobilePane = mobilePaneFor(activityMode);
+  const showOutputContext = mobilePane === 'output';
+  const chatHidden = showOutputContext;
+  const outputHidden = !showOutputContext;
 
-  // Reserve space for the conversation and actual splitter/restore controls.
-  // Keep requested widths so a temporary narrow viewport does not erase them.
-  useEffect(() => {
-    const panes = panesRef.current;
-    if (!panes) return;
-    const controls = Array.from(panes.children).filter((child) =>
-      child.matches('.uvai-splitter, button'),
-    );
-    const measure = () => {
-      const width = panes.getBoundingClientRect().width;
-      if (!width) return;
-      const controlsWidth = controls.reduce((total, control) =>
-        total + control.getBoundingClientRect().width, 0);
-      const minimum = MIN_SIDE * (Number(!leftCollapsed) + Number(!rightCollapsed));
-      setSideBudget(Math.max(minimum, width - MIN_CHAT - controlsWidth));
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(panes);
-    controls.forEach((control) => observer.observe(control));
-    return () => observer.disconnect();
-  }, [leftCollapsed, rightCollapsed]);
+  const selectActivity = (mode: StudioActivityMode) => {
+    if (controlledActivity === undefined) {
+      setUncontrolledActivity(mode);
+    }
+    onActivityChange?.(mode);
+    setContextCollapsed(false);
+  };
 
-  const available = sideBudget ?? Number.POSITIVE_INFINITY;
-  const renderedLeftWidth = clampPaneWidth(leftWidth,
-    Math.min(MAX_SIDE, available - (rightCollapsed ? 0 : MIN_SIDE)));
-  const renderedRightWidth = clampPaneWidth(rightWidth,
-    Math.min(MAX_SIDE, available - (leftCollapsed ? 0 : renderedLeftWidth)));
-  const maxLeftWidth = Math.min(MAX_SIDE, available - (rightCollapsed ? 0 : renderedRightWidth));
-  const maxRightWidth = Math.min(MAX_SIDE, available - (leftCollapsed ? 0 : renderedLeftWidth));
-
-  const selectMobilePane = useCallback((pane: MobilePane) => {
-    setMobilePane(pane);
-    if (pane === 'video') setLeftCollapsed(false);
-    if (pane === 'output') setRightCollapsed(false);
-  }, []);
-
-  useEffect(() => {
-    const root = shellRef.current;
-    if (!root) return;
-    root.style.setProperty('--ide-left-w', `${renderedLeftWidth}px`);
-    root.style.setProperty('--ide-right-w', `${renderedRightWidth}px`);
-  }, [renderedLeftWidth, renderedRightWidth]);
-
-  const startResize = useCallback(
-    (side: 'left' | 'right', splitter: HTMLElement) => {
-      const onMove = (clientX: number) => {
-        const bounds = shellRef.current?.getBoundingClientRect();
-        if (!bounds) return;
-        if (side === 'left') {
-          setLeftWidth(clampPaneWidth(clientX - bounds.left, maxLeftWidth));
-        } else {
-          setRightWidth(clampPaneWidth(bounds.right - clientX, maxRightWidth));
-        }
-      };
-      const onUp = () => {
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', onUp);
-        splitter.dataset.dragging = 'false';
-      };
-      const onPointerMove = (e: PointerEvent) => onMove(e.clientX);
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', onUp);
-      splitter.dataset.dragging = 'true';
-    },
-    [maxLeftWidth, maxRightWidth],
-  );
-
-  const onSplitterKeyDown = useCallback(
-    (side: 'left' | 'right', key: string) => {
-      const update = side === 'left' ? setLeftWidth : setRightWidth;
-      const current = side === 'left' ? renderedLeftWidth : renderedRightWidth;
-      const maximum = side === 'left' ? maxLeftWidth : maxRightWidth;
-      let next: number | null = null;
-      if (key === 'Home') next = MIN_SIDE;
-      if (key === 'End') next = maximum;
-      if (key === 'ArrowRight') next = current + (side === 'left' ? RESIZE_STEP : -RESIZE_STEP);
-      if (key === 'ArrowLeft') next = current + (side === 'left' ? -RESIZE_STEP : RESIZE_STEP);
-      if (key === 'ArrowUp') next = current + RESIZE_STEP;
-      if (key === 'ArrowDown') next = current - RESIZE_STEP;
-      if (next === null) return false;
-      update(clampPaneWidth(next, maximum));
-      return true;
-    },
-    [renderedLeftWidth, renderedRightWidth, maxLeftWidth, maxRightWidth],
-  );
+  const selectMobilePane = (pane: MobilePane) => {
+    selectActivity(activityForMobilePane(pane, activityMode));
+  };
 
   return (
     <div
-      ref={shellRef}
       data-testid="studio-ide-shell"
-      data-template="openai-responses-starter"
+      data-shell="hybrid-d"
       data-mobile-pane={mobilePane}
-      className="uvai-cards template-studio-shell flex min-h-0 flex-1 flex-col"
+      data-activity={activityMode}
+      data-context-collapsed={contextCollapsed ? 'true' : undefined}
+      data-context-mode={showOutputContext ? 'output' : 'agents'}
+      className="uvai-cards template-studio-shell studio-stage-shell flex flex-1 flex-col min-w-0"
     >
-      <div data-testid="studio-ide-toolbar" className="uvai-toolbar">
-        {toolbar}
+      <div data-testid="studio-ide-toolbar" className="uvai-toolbar sticky top-0 z-30">
+        <div className="mx-auto flex w-full max-w-none flex-wrap items-center gap-2 min-w-0">
+          {toolbar}
+          {contextCollapsed ? (
+            <div className="hidden flex-wrap items-center gap-2 min-[680px]:flex">
+              <button
+                type="button"
+                data-testid="studio-context-restore"
+                aria-controls="studio-context-rail"
+                aria-expanded={false}
+                onClick={() => setContextCollapsed(false)}
+                className="uvai-btn !px-3 !py-1 !text-xs"
+              >
+                Show {contextLabel(activityMode).toLowerCase()}
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
+
       <div className="template-pane-tabs" role="tablist" aria-label="Studio views">
         {MOBILE_PANES.map((pane) => (
-          <button key={pane} type="button" role="tab" id={`studio-tab-${pane}`}
-            aria-selected={mobilePane === pane} aria-controls={`studio-panel-${pane}`}
+          <button
+            key={pane}
+            type="button"
+            role="tab"
+            id={`studio-tab-${pane}`}
+            aria-selected={mobilePane === pane}
+            aria-controls={`studio-panel-${pane}`}
             tabIndex={mobilePane === pane ? 0 : -1}
             onKeyDown={(event) => {
               const index = MOBILE_PANES.indexOf(pane);
-              const next = event.key === 'ArrowRight' ? MOBILE_PANES[(index + 1) % 3]
-                : event.key === 'ArrowLeft' ? MOBILE_PANES[(index + 2) % 3]
-                  : event.key === 'Home' ? 'video' : event.key === 'End' ? 'output' : null;
+              const next =
+                event.key === 'ArrowRight'
+                  ? MOBILE_PANES[(index + 1) % 3]
+                  : event.key === 'ArrowLeft'
+                    ? MOBILE_PANES[(index + 2) % 3]
+                    : event.key === 'Home'
+                      ? 'video'
+                      : event.key === 'End'
+                        ? 'output'
+                        : null;
               if (next) {
                 event.preventDefault();
                 selectMobilePane(next);
@@ -159,143 +204,175 @@ export default function StudioIdeShell({
               }
             }}
             onClick={() => selectMobilePane(pane)}
-          >{pane === 'video' ? 'Source' : pane === 'chat' ? 'Conversation' : 'Deliverables'}</button>
+          >
+            {pane === 'video' ? 'Source' : pane === 'chat' ? 'Conversation' : 'Deliverables'}
+          </button>
         ))}
       </div>
-      <main ref={panesRef} aria-label="Studio workspace" className="template-studio-panes flex min-h-0 flex-1">
-        {/* LEFT: video */}
-        {!leftCollapsed ? (
-          <aside
-            id="studio-panel-video"
-            data-testid="studio-ide-video-pane"
-            aria-label="Video"
-            role="tabpanel"
-            aria-labelledby="studio-tab-video"
-            className="uvai-card flex min-h-0 w-[var(--ide-left-w)] shrink-0 flex-col overflow-hidden"
-          >
-            <div className="uvai-pane-header">
-              <span className="uvai-section-label">Source video</span>
-              <button
-                type="button"
-                aria-label="Collapse video pane"
-                aria-controls="studio-panel-video"
-                aria-expanded={!leftCollapsed}
-                onClick={() => { setLeftCollapsed(true); setMobilePane('chat'); }}
-                className="rounded-md px-1.5 py-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                ‹
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">{videoPane}</div>
-          </aside>
-        ) : null}
-        {!leftCollapsed ? (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize video pane"
-            aria-controls="studio-panel-video"
-            aria-valuemin={MIN_SIDE}
-            aria-valuemax={maxLeftWidth}
-            aria-valuenow={renderedLeftWidth}
-            data-testid="studio-ide-splitter-left"
-            className="uvai-splitter"
-            tabIndex={0}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              startResize('left', e.currentTarget);
-            }}
-            onKeyDown={(event) => {
-              if (onSplitterKeyDown('left', event.key)) event.preventDefault();
-            }}
-          />
-        ) : null}
 
-        {/* CENTER: chat */}
+      {showOutputContext ? (
         <div
-          id="studio-panel-chat"
-          data-testid="studio-ide-chat-pane"
-          aria-label="Chat"
-          role="tabpanel"
-          aria-labelledby="studio-tab-chat"
-          className="uvai-card flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          data-testid="studio-mobile-activity"
+          className="studio-mobile-activity"
+          role="toolbar"
+          aria-label="Deliverable activity modes"
         >
-          <div className="uvai-pane-header">
-            <span className="uvai-section-label">Conversation</span>
-            {leftCollapsed ? (
+          {OUTPUT_ACTIVITY_ITEMS.map(({ id, label, Icon }) => {
+            const selected = activityMode === id;
+            return (
               <button
+                key={id}
                 type="button"
-                aria-controls="studio-panel-video"
-                aria-expanded={!leftCollapsed}
-                onClick={() => setLeftCollapsed(false)}
-                className="uvai-btn !px-2.5 !py-1 !text-xs"
+                data-testid={`studio-mobile-activity-${id}`}
+                aria-label={label}
+                aria-pressed={selected}
+                title={label}
+                onClick={() => selectActivity(id)}
+                className="studio-mobile-activity__btn"
+                data-active={selected ? 'true' : undefined}
               >
-                Show video
+                <Icon aria-hidden className="studio-mobile-activity__icon" strokeWidth={1.75} />
+                <span className="studio-mobile-activity__label">{label}</span>
               </button>
-            ) : null}
-          </div>
-          <div className="min-h-0 flex-1">{chatPane}</div>
+            );
+          })}
         </div>
+      ) : null}
 
-        {!rightCollapsed ? (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize output pane"
-            aria-controls="studio-panel-output"
-            aria-valuemin={MIN_SIDE}
-            aria-valuemax={maxRightWidth}
-            aria-valuenow={renderedRightWidth}
-            data-testid="studio-ide-splitter-right"
-            className="uvai-splitter"
-            tabIndex={0}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              startResize('right', e.currentTarget);
-            }}
-            onKeyDown={(event) => {
-              if (onSplitterKeyDown('right', event.key)) event.preventDefault();
-            }}
-          />
-        ) : null}
-
-        {/* RIGHT: output */}
-        {!rightCollapsed ? (
-          <aside
-            id="studio-panel-output"
-            data-testid="studio-ide-output-pane"
-            aria-label="Output"
-            role="tabpanel"
-            aria-labelledby="studio-tab-output"
-            className="uvai-card flex min-h-0 w-[var(--ide-right-w)] shrink-0 flex-col overflow-hidden"
+      <main
+        aria-label="Studio workspace"
+        data-context-collapsed={contextCollapsed ? 'true' : undefined}
+        data-details-rail={detailsRail ? 'true' : undefined}
+        data-testid="studio-stage-workspace"
+        className="template-studio-bands studio-stage-bands mx-auto flex w-full max-w-none flex-1 min-w-0"
+      >
+        <nav
+          data-testid="studio-activity-rail"
+          aria-label="Studio activity"
+          className="studio-activity-rail"
+        >
+          <div className="studio-activity-rail__items" role="toolbar" aria-label="Activity modes">
+            {ACTIVITY_ITEMS.map(({ id, label, Icon }) => {
+              const selected = activityMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  data-testid={`studio-activity-${id}`}
+                  aria-label={label}
+                  aria-pressed={selected}
+                  title={label}
+                  onClick={() => selectActivity(id)}
+                  className="studio-activity-rail__btn"
+                  data-active={selected ? 'true' : undefined}
+                >
+                  <Icon aria-hidden className="studio-activity-rail__icon" strokeWidth={1.75} />
+                  <span className="studio-activity-rail__label">{label}</span>
+                </button>
+              );
+            })}
+          </div>
+          <Link
+            href="/#get-pro"
+            data-testid="studio-activity-get-pro"
+            className="studio-activity-rail__pro"
+            title="Get Pro"
           >
-            <div className="uvai-pane-header">
-              <span className="uvai-section-label">Deliverables</span>
+            Pro
+          </Link>
+        </nav>
+
+        <section
+          id="studio-panel-video"
+          data-testid="studio-ide-video-pane"
+          aria-label="Stage"
+          role="tabpanel"
+          aria-labelledby="studio-tab-video"
+          className="uvai-card studio-stage-pane flex min-w-0 flex-col overflow-hidden"
+        >
+          <div className="uvai-pane-header studio-stage-header">
+            <span className="uvai-section-label">Stage</span>
+            <span className="studio-stage-badge" data-testid="studio-stage-plane">
+              proposed
+            </span>
+          </div>
+          <div className="studio-pane-body studio-pane-body--video studio-stage-body min-w-0">
+            {videoPane}
+          </div>
+        </section>
+
+        <aside
+          id="studio-context-rail"
+          data-testid="studio-context-rail"
+          aria-label={`${contextLabel(activityMode)} context`}
+          data-collapsed={contextCollapsed ? 'true' : undefined}
+          className="studio-context-rail flex min-w-0 flex-col overflow-hidden"
+        >
+          <button
+            type="button"
+            data-testid="studio-context-rail-collapsed"
+            aria-label={`Show ${contextLabel(activityMode)}`}
+            aria-controls="studio-context-rail"
+            aria-expanded={!contextCollapsed}
+            aria-hidden={!contextCollapsed}
+            tabIndex={contextCollapsed ? 0 : -1}
+            onClick={() => setContextCollapsed(false)}
+            className="studio-context-rail__strip"
+          >
+            <span className="studio-context-rail__restore-label">{contextLabel(activityMode)}</span>
+          </button>
+
+          <div className="studio-context-rail__body flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="uvai-pane-header studio-context-header">
+              <span className="uvai-section-label">{contextLabel(activityMode)}</span>
               <button
                 type="button"
-                aria-label="Collapse output pane"
-                aria-controls="studio-panel-output"
-                aria-expanded={!rightCollapsed}
-                onClick={() => { setRightCollapsed(true); setMobilePane('chat'); }}
-                className="rounded-md px-1.5 py-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                data-testid="studio-context-collapse"
+                aria-label="Collapse context rail"
+                aria-controls="studio-context-rail"
+                aria-expanded={!contextCollapsed}
+                onClick={() => setContextCollapsed(true)}
+                className="rounded px-1.5 py-0.5 text-[var(--uvai-ink-faint)] hover:bg-[var(--uvai-surface-warm)] hover:text-[var(--uvai-ink)]"
               >
                 ›
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">{outputPane}</div>
-          </aside>
-        ) : (
-          <button
-            type="button"
-            aria-controls="studio-panel-output"
-            aria-expanded={!rightCollapsed}
-            onClick={() => setRightCollapsed(false)}
-            className="uvai-card shrink-0 px-2 text-xs font-medium text-slate-500 hover:text-slate-700"
-            aria-label="Show output pane"
+
+            <section
+              id="studio-panel-chat"
+              data-testid="studio-ide-chat-pane"
+              aria-label="Chat"
+              role="tabpanel"
+              aria-labelledby="studio-tab-chat"
+              hidden={chatHidden}
+              className="uvai-card studio-context-pane flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            >
+              <div className="studio-pane-body flex-1 min-h-0 min-w-0">{chatPane}</div>
+            </section>
+
+            <section
+              id="studio-panel-output"
+              data-testid="studio-ide-output-pane"
+              aria-label="Output"
+              role="tabpanel"
+              aria-labelledby="studio-tab-output"
+              hidden={outputHidden}
+              className="uvai-card studio-context-pane flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+            >
+              <div className="studio-pane-body flex-1 min-h-0 min-w-0">{outputPane}</div>
+            </section>
+          </div>
+        </aside>
+
+        {detailsRail ? (
+          <aside
+            data-testid="studio-ide-details-rail"
+            aria-label="Workspace details"
+            className="template-details-rail"
           >
-            Output
-          </button>
-        )}
+            {detailsRail}
+          </aside>
+        ) : null}
       </main>
     </div>
   );

@@ -37,9 +37,16 @@ describe('UVAI is one product surface', () => {
     expect(nav).not.toContain("href: '/features'");
     expect(nav).toContain("href: '/pricing'");
     expect(studio).not.toContain('href="/dashboard"');
-    // IDE: stack/tools surface in the output pane Tools tab.
+    // Site shell collapse: activity rail drives sections — no dual deliverable tabs.
     const output = readSource('components/studio/StudioIdeOutput.tsx');
-    expect(output).toContain("{ id: 'tools', label: 'Tools' }");
+    expect(output).toContain('SECTION_LABELS');
+    expect(output).toContain("preview: 'Preview'");
+    expect(output).toContain("tasks: 'Tasks & Tools'");
+    expect(output).toContain("code: 'Code & Spec'");
+    expect(output).toContain("transcript: 'Transcript'");
+    expect(output).not.toContain('studio-ide-output-tablist');
+    expect(output).not.toContain("{ id: 'lingo',");
+    expect(output).not.toContain("{ id: 'signals',");
   });
 
   it('308s /dashboard, /app, and /prototype into the canonical workbench', () => {
@@ -59,7 +66,7 @@ describe('UVAI is one product surface', () => {
     const pricing = readSource('app/pricing/page.tsx');
     const nav = readSource('components/Nav.tsx');
     expect(config).toContain("source: '/features'");
-    expect(config).toMatch(/source: '\/features'[\s\S]{0,120}destination: '\/'/);
+    expect(config).toMatch(/source: '\/features'[\s\S]{0,200}destination: '\/'/);
     expect(pricing).toContain("from '@/components/Nav'");
     expect(pricing).not.toContain('href="/dashboard"');
     // Orphaned landing/ components deleted per product direction (2026-10-07).
@@ -71,12 +78,14 @@ describe('UVAI is one product surface', () => {
   it('keeps stack-check unlock on the same OneLoopStudio page', () => {
     const studio = readSource('components/OneLoopStudio.tsx');
     expect(studio).toContain('packFormation.checks');
-    expect(studio).toContain('setCompletedChecks');
+    // Cut 6: SOP check-off UI deleted; completedChecks stays an empty list for hold helpers.
+    expect(studio).toContain('completedChecks');
+    expect(studio).not.toContain('setCompletedChecks');
     expect(studio).not.toMatch(/window\.location\.(href|assign).*dashboard/);
     expect(studio).not.toMatch(/router\.push\(['"`]\/dashboard/);
   });
 
-  it('does not hold anonymous Deploy behind non-runnable stack checks', () => {
+  it('does not hold anonymous Ship behind non-runnable stack checks', () => {
     const studio = readSource('components/OneLoopStudio.tsx');
     expect(studio).toContain("deployHoldReason(linkedSop, completedChecks, 'anonymous')");
     expect(studio).toContain('stackCheckStatus');
@@ -84,6 +93,8 @@ describe('UVAI is one product surface', () => {
     expect(studio).toContain('studioShipCta');
     expect(studio).toContain('data-testid="studio-ide-ship"');
     expect(studio).not.toContain('href="/ship"');
-    expect(studio).not.toContain('studio-deploy-button');
+    expect(studio).toContain('studio-deploy-button');
+    expect(studio).toContain('StudioGateReceiptCard');
+    expect(studio).not.toMatch(/studio-ide-ship[\s\S]{0,200}disabled=\{[^}]*holdReason/);
   });
 });

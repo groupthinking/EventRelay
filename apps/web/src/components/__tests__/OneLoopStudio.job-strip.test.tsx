@@ -11,7 +11,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/studio',
 }));
 vi.mock('@/components/Nav', () => ({ default: () => null }));
-vi.mock('@/app/studio/actions', () => ({ openGitHubPrsForApprovedSpecs: vi.fn() }));
 vi.mock('@/lib/use-youtube-player', () => ({
   useYouTubePlayer: () => ({
     containerRef: { current: null },
@@ -31,7 +30,7 @@ const idleVideo: Video = {
 
 beforeEach(() => {
   vi.stubGlobal('React', React);
-  vi.spyOn(useDashboardStore.persist, 'rehydrate').mockImplementation(() => undefined);
+  vi.spyOn(useDashboardStore.persist, 'rehydrate').mockImplementation(() => Promise.resolve());
   useDashboardStore.setState({ videos: [], selectedVideoId: null });
 });
 
@@ -43,12 +42,12 @@ afterEach(() => {
 
 describe('OneLoopStudio IDE status and transcript', () => {
   it('shows idle status in the toolbar when no pack is stored', () => {
-    render(<OneLoopStudio showAgentWorkflowUi={false} />);
+    render(<OneLoopStudio />);
 
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-status')).toBeTruthy();
-    // Transcript tab shows the idle state.
-    expect(screen.getByTestId('studio-ide-output-tab-transcript')).toBeTruthy();
+    // Files activity opens Transcript section (rail-only nav).
+    expect(screen.getByTestId('studio-activity-files')).toBeTruthy();
   });
 
   it('names the stored pack in the video pane after a pack exists', async () => {
@@ -72,12 +71,13 @@ describe('OneLoopStudio IDE status and transcript', () => {
       selectedVideoId: idleVideo.id,
     });
 
-    render(<OneLoopStudio showAgentWorkflowUi={false} />);
+    render(<OneLoopStudio />);
 
-    expect(screen.getByTestId('studio-build-live-button').getAttribute('title')).toBe(
-      'Compile the stored Video Pack for auJzb1D-fag.',
-    );
-    expect(screen.getByTestId('studio-build-live-button').getAttribute('title')).not.toContain('/d/');
+    expect(screen.getByRole('combobox', { name: 'Saved videos' })).toBeTruthy();
+    fireEvent.click(screen.getByTestId('studio-activity-canvas'));
+    expect(screen.getByTestId('studio-ide-preview-iframe')).toBeTruthy();
+    expect(screen.queryByTestId('studio-ide-preview-verify')).toBeNull();
+    expect(screen.getByTestId('studio-ide-ship').getAttribute('title')).not.toContain('/d/');
   });
 
   it('shows the extract error instead of the idle transcript after a failed pack', () => {
@@ -99,10 +99,11 @@ describe('OneLoopStudio IDE status and transcript', () => {
       selectedVideoId: idleVideo.id,
     });
 
-    render(<OneLoopStudio showAgentWorkflowUi={false} />);
+    render(<OneLoopStudio />);
 
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-transcript'));
-    expect(screen.getByTestId('studio-transcript-body').textContent).toBe(extractError);
+    fireEvent.click(screen.getByTestId('studio-activity-files'));
+    expect(screen.getByTestId('studio-transcript-body').textContent).toContain(extractError);
+    expect(screen.getByTestId('studio-transcript-pane-retry').textContent).toMatch(/Retry transcript/i);
     expect(screen.queryByText('Nothing yet.')).toBeNull();
   });
 });

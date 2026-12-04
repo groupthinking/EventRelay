@@ -397,7 +397,7 @@ def test_numpy_remains_subject_to_the_unchanged_license_policy() -> None:
     assert settings.get("warn-only", False) is False
     assert "continue-on-error" not in review
     assert _locked_action(review["uses"]) == (
-        "actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294"
+        "actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec"
     )
 
 

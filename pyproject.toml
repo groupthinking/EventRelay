@@ -64,7 +64,7 @@ dependencies = [
     "PyYAML>=6.0.0",
     "requests>=2.31.0",
     "Pillow>=13.0.0",
-    "google-genai>=2.21.0",
+    "google-genai>=2.21.0,<4",
     "google-generativeai>=0.3.0",
     "opentelemetry-distro>=0.40b0",
     "opentelemetry-exporter-otlp>=1.20.0",
@@ -100,7 +100,7 @@ dev = [
     "jupyter>=1.0.0",
     "ipykernel>=6.25.0",
     "notebook>=7.0.0",
-    "locust==2.46.0",
+    "locust==2.47.0",
     # Test-time only. TestGeneratedFastAPIBehaviour executes the FastAPI app
     # that code_generator emits, and that app imports jwt. EventRelay itself
     # never imports it, so it does not belong in the runtime dependencies.
@@ -144,7 +144,7 @@ ml = [
     "tokenizers>=0.15.0",
     "sentence-transformers>=2.2.0",
     "openai>=1.3.0",
-    "anthropic>=0.105.0,<2",
+    "anthropic>=0.105.0,<3",
     "google-generativeai>=0.3.0",
     "cohere>=4.37.0",
     "numpy>=1.24.0",
@@ -358,6 +358,14 @@ exclude_lines = [
 
 [tool.coverage.lcov]
 output = "reports/lcov.info"
+
+[tool.uv]
+# Soup Sieve 4 requires Python 3.11.5. Keep Beautiful Soup's modern selector
+# implementation on the older patch releases still admitted by requires-python.
+constraint-dependencies = [
+    "soupsieve<4; python_full_version < '3.11.5'",
+    "soupsieve==4.0; python_full_version >= '3.11.5'",
+]
 
 [tool.uv.workspace]
 members = []

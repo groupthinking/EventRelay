@@ -1,185 +1,193 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-describe('OpenAI template Studio navigation', () => {
-  it('switches source/chat/output without losing a conversation draft', () => {
+describe('Hybrid D Studio stage shell (Cut 1)', () => {
+  it('renders activity rail, dominant stage, and Agents context by default', () => {
     vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={<span>Run controls</span>} videoPane={<p>Source evidence</p>}
-      chatPane={<input aria-label="Draft" defaultValue="" />} outputPane={<p>Deliverables</p>} />);
-    fireEvent.change(screen.getByLabelText('Draft'), { target: { value: 'Which step is unclear?' } });
-    fireEvent.click(screen.getByRole('tab', { name: 'Source' }));
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('video');
-    expect(screen.getByRole('tab', { name: 'Source' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-    fireEvent.click(screen.getByRole('tab', { name: 'Conversation' }));
-    expect((screen.getByLabelText('Draft') as HTMLInputElement).value).toBe('Which step is unclear?');
+    render(
+      <StudioIdeShell
+        toolbar={<span>Run controls</span>}
+        videoPane={<p>Source evidence</p>}
+        chatPane={<input aria-label="Draft" defaultValue="" />}
+        outputPane={<p>Deliverables</p>}
+      />,
+    );
+
+    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
+    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
+    expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
+    expect(screen.getByTestId('studio-context-rail')).toBeTruthy();
+    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(false);
+    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(true);
+    expect(screen.getByTestId('studio-activity-video').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('studio-stage-plane').textContent).toMatch(/proposed/i);
   });
 
-  it('returns to Conversation after either selected mobile side pane collapses', () => {
+  it('switches activity modes between Agents chat and Tools output without losing draft', () => {
     vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-    for (const [view, collapse] of [['Source', 'Collapse video pane'], ['Deliverables', 'Collapse output pane']]) {
-      fireEvent.click(screen.getByRole('tab', { name: view }));
-      fireEvent.click(screen.getByRole('button', { name: collapse }));
-      expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('chat');
-      expect(screen.getByRole('tab', { name: 'Conversation' }).getAttribute('aria-selected')).toBe('true');
-    }
+    render(
+      <StudioIdeShell
+        toolbar={<span>Run controls</span>}
+        videoPane={<p>Source evidence</p>}
+        chatPane={<input aria-label="Draft" defaultValue="" />}
+        outputPane={<p>Deliverables</p>}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Draft'), {
+      target: { value: 'Which step is unclear?' },
+    });
+    fireEvent.click(screen.getByTestId('studio-activity-tools'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
+    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
+    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
+
+    fireEvent.click(screen.getByTestId('studio-activity-agents'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('agents');
+    expect((screen.getByLabelText('Draft') as HTMLInputElement).value).toBe(
+      'Which step is unclear?',
+    );
   });
 
-  it('supports arrow and Home/End keys within the view toolbar', () => {
+  it('collapses and restores the context rail', () => {
     vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Conversation' }), { key: 'ArrowRight' });
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<p>Source</p>}
+        chatPane={<p>Chat</p>}
+        outputPane={<p>Files</p>}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('studio-context-collapse'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.contextCollapsed).toBe('true');
+    expect(screen.getByTestId('studio-context-rail').dataset.collapsed).toBe('true');
+    fireEvent.click(screen.getByTestId('studio-context-restore'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.contextCollapsed).toBeUndefined();
+  });
+
+  it('switches source/chat/output mobile tabs with keyboard', () => {
+    vi.stubGlobal('React', React);
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<p>Source</p>}
+        chatPane={<p>Chat</p>}
+        outputPane={<p>Files</p>}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Source' }), { key: 'ArrowRight' });
+    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('chat');
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('agents');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Conversation' }));
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Conversation' }), { key: 'End' });
     expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Deliverables' }));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Deliverables' }), { key: 'Home' });
     expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('video');
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('video');
   });
 
-  it('restores a collapsed pane through the mobile view controls', () => {
+  it('keeps one main landmark containing stage and context panels', () => {
     vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse video pane' }));
-    expect(screen.queryByTestId('studio-ide-video-pane')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: 'Source' }));
-    expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
-  });
-
-  it('keeps one main landmark containing the selected tabpanel', () => {
-    vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<p>Source</p>}
+        chatPane={<p>Chat</p>}
+        outputPane={<p>Files</p>}
+      />,
+    );
 
     const main = screen.getByRole('main');
     expect(screen.getAllByRole('main')).toHaveLength(1);
-    for (const name of ['Source', 'Conversation', 'Deliverables']) {
-      const tab = screen.getByRole('tab', { name });
-      fireEvent.click(tab);
-      const panel = document.getElementById(tab.getAttribute('aria-controls')!);
-      expect(panel?.getAttribute('role')).toBe('tabpanel');
-      expect(panel?.getAttribute('aria-labelledby')).toBe(tab.id);
-      expect(main.contains(panel)).toBe(true);
-      expect(screen.getByRole('main')).toBe(main);
-    }
+    expect(main.contains(screen.getByTestId('studio-ide-video-pane'))).toBe(true);
+    expect(main.contains(screen.getByTestId('studio-activity-rail'))).toBe(true);
+    expect(main.contains(screen.getByTestId('studio-context-rail'))).toBe(true);
   });
 
-  it.each([
-    ['left', 'ArrowRight', 'ArrowLeft', 280],
-    ['right', 'ArrowLeft', 'ArrowRight', 340],
-  ] as const)('resizes the %s pane in both directions and clamps keyboard bounds', (side, grow, shrink, initial) => {
+  it('omits vertical drag splitters in the stage shell', () => {
     vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-    const splitter = screen.getByTestId(`studio-ide-splitter-${side}`);
-    const shell = screen.getByTestId('studio-ide-shell');
-    const widthProperty = side === 'left' ? '--ide-left-w' : '--ide-right-w';
-    fireEvent.keyDown(splitter, { key: grow });
-    expect(splitter.getAttribute('aria-valuenow')).toBe(String(initial + 20));
-    expect(shell.style.getPropertyValue(widthProperty)).toBe(`${initial + 20}px`);
-    fireEvent.keyDown(splitter, { key: shrink });
-    expect(splitter.getAttribute('aria-valuenow')).toBe(String(initial));
-    fireEvent.keyDown(splitter, { key: 'Home' });
-    fireEvent.keyDown(splitter, { key: shrink });
-    expect(splitter.getAttribute('aria-valuenow')).toBe(splitter.getAttribute('aria-valuemin'));
-    fireEvent.keyDown(splitter, { key: 'End' });
-    fireEvent.keyDown(splitter, { key: grow });
-    expect(splitter.getAttribute('aria-valuenow')).toBe(splitter.getAttribute('aria-valuemax'));
+    render(
+      <StudioIdeShell
+        toolbar={<span>Controls</span>}
+        videoPane={<p>Source</p>}
+        chatPane={<p>Chat</p>}
+        outputPane={<p>Files</p>}
+        detailsRail={<p>Rail metadata</p>}
+      />,
+    );
+    expect(screen.queryByTestId('studio-ide-splitter-left')).toBeNull();
+    expect(screen.queryByTestId('studio-ide-splitter-right')).toBeNull();
+    expect(screen.getByTestId('studio-ide-details-rail')).toBeTruthy();
+    expect(screen.getByRole('main').dataset.detailsRail).toBe('true');
   });
 
-  it.each([901, 1000, 1100])('keeps keyboard widths and ARIA bounds within the %spx layout budget', (width) => {
+  it('derives the mobile pane from an activity rail click', () => {
     vi.stubGlobal('React', React);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const measuredWidth = this.classList.contains('template-studio-panes') ? width
-        : this.classList.contains('uvai-splitter') ? 4 : 0;
-      return { x: 0, y: 0, top: 0, left: 0, right: measuredWidth, bottom: 700, width: measuredWidth, height: 700, toJSON: () => ({}) };
-    });
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-    const left = screen.getByTestId('studio-ide-splitter-left');
-    const right = screen.getByTestId('studio-ide-splitter-right');
-    const shell = screen.getByTestId('studio-ide-shell');
-    const assertWidths = () => {
-      const leftWidth = Number(left.getAttribute('aria-valuenow'));
-      const rightWidth = Number(right.getAttribute('aria-valuenow'));
-      expect(leftWidth + rightWidth + 8 + 240).toBeLessThanOrEqual(width);
-      for (const splitter of [left, right]) {
-        const current = Number(splitter.getAttribute('aria-valuenow'));
-        expect(current).toBeGreaterThanOrEqual(Number(splitter.getAttribute('aria-valuemin')));
-        expect(current).toBeLessThanOrEqual(Number(splitter.getAttribute('aria-valuemax')));
-      }
-      expect(shell.style.getPropertyValue('--ide-left-w')).toBe(`${leftWidth}px`);
-      expect(shell.style.getPropertyValue('--ide-right-w')).toBe(`${rightWidth}px`);
-    };
-    assertWidths();
-    for (const splitter of [left, right]) {
-      for (const key of ['End', 'ArrowRight', 'ArrowLeft', 'Home']) {
-        fireEvent.keyDown(splitter, { key });
-        assertWidths();
-      }
-    }
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<p>Source</p>}
+        chatPane={<p>Chat</p>}
+        outputPane={<p>Files</p>}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('studio-activity-code'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('code');
+    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
+    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
+    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
   });
 
-  it('reconciles the width budget on viewport changes and pane collapse/restore', () => {
+  it('reveals Deliverables from the mobile tab and lands on Tools', () => {
     vi.stubGlobal('React', React);
-    let width = 1440;
-    let notifyResize = () => {};
-    const disconnect = vi.fn();
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: () => void) { notifyResize = callback; }
-      observe() {}
-      disconnect = disconnect;
-    });
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const measuredWidth = this.classList.contains('template-studio-panes') ? width
-        : this.classList.contains('uvai-splitter') ? 4 : this.tagName === 'BUTTON' ? 50 : 0;
-      return { x: 0, y: 0, top: 0, left: 0, right: measuredWidth, bottom: 700, width: measuredWidth, height: 700, toJSON: () => ({}) };
-    });
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-    const shell = screen.getByTestId('studio-ide-shell');
-    const left = screen.getByTestId('studio-ide-splitter-left');
-    const right = screen.getByTestId('studio-ide-splitter-right');
-    fireEvent.keyDown(left, { key: 'End' });
-    fireEvent.keyDown(right, { key: 'End' });
-    expect(left.getAttribute('aria-valuenow')).toBe('560');
-    expect(right.getAttribute('aria-valuenow')).toBe('560');
-    act(() => { width = 901; notifyResize(); });
-    expect(left.getAttribute('aria-valuenow')).toBe('413');
-    expect(right.getAttribute('aria-valuenow')).toBe('240');
-    expect(left.getAttribute('aria-valuemax')).toBe('413');
-    expect(right.getAttribute('aria-valuemax')).toBe('240');
-    expect(shell.style.getPropertyValue('--ide-left-w')).toBe('413px');
-    expect(shell.style.getPropertyValue('--ide-right-w')).toBe('240px');
-    act(() => { width = 1440; notifyResize(); });
-    expect(left.getAttribute('aria-valuenow')).toBe('560');
-    expect(right.getAttribute('aria-valuenow')).toBe('560');
-    act(() => { width = 901; notifyResize(); });
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse output pane' }));
-    // The restore button consumes 50px and the remaining splitter 4px.
-    expect(left.getAttribute('aria-valuenow')).toBe('560');
-    fireEvent.click(screen.getByRole('button', { name: 'Show output pane' }));
-    expect(left.getAttribute('aria-valuenow')).toBe('413');
-    expect(screen.getByTestId('studio-ide-splitter-right').getAttribute('aria-valuenow')).toBe('240');
-    expect(disconnect).toHaveBeenCalled();
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<p>Source</p>}
+        chatPane={<p>Chat</p>}
+        outputPane={<p>Deliverables body</p>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
+    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
+    expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
+    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
+    expect(screen.getByTestId('studio-ide-output-pane').textContent).toContain(
+      'Deliverables body',
+    );
   });
 
-  it('exposes separators as keyboard-resizable controls', () => {
-    vi.stubGlobal('React', React);
-    render(<StudioIdeShell toolbar={null} videoPane={<p>Source</p>} chatPane={<p>Chat</p>} outputPane={<p>Files</p>} />);
-
-    const splitter = screen.getByTestId('studio-ide-splitter-left');
-    expect(splitter.getAttribute('role')).toBe('separator');
-    expect(splitter.getAttribute('tabindex')).toBe('0');
-    expect(splitter.getAttribute('aria-valuemin')).toBe('240');
-    expect(splitter.getAttribute('aria-valuemax')).toBe('560');
-    expect(splitter.getAttribute('aria-valuenow')).toBe('280');
-
-    fireEvent.keyDown(splitter, { key: 'ArrowRight' });
-    expect(splitter.getAttribute('aria-valuenow')).toBe('300');
-
-    fireEvent.keyDown(splitter, { key: 'End' });
-    expect(splitter.getAttribute('aria-valuenow')).toBe('560');
+  it('locks Hybrid D stage-dominant grid CSS (not conversation-left split)', () => {
+    const shellSource = readFileSync(
+      join(process.cwd(), 'src/components/studio/StudioIdeShell.tsx'),
+      'utf8',
+    );
+    const cssSource = readFileSync(
+      join(process.cwd(), 'src/styles/studio-workbench.css'),
+      'utf8',
+    );
+    expect(shellSource).toContain('data-shell="hybrid-d"');
+    expect(shellSource).toContain('studio-activity-rail');
+    const templateCss = readFileSync(join(process.cwd(), 'src/styles/openai-template.css'), 'utf8');
+    expect(cssSource).toContain('minmax(0, 1.45fr)');
+    expect(cssSource).toContain('studio-activity-rail');
+    expect(cssSource).not.toContain('minmax(290px, 0.9fr)');
+    expect(cssSource).not.toContain('font-size: 72px');
+    expect(cssSource).not.toMatch(/studio-ide-(?:chat|output)-pane'\]\[hidden\]/);
+    expect(templateCss).not.toMatch(/studio-ide-(?:chat|output)-pane'\]\[hidden\]/);
   });
 });
