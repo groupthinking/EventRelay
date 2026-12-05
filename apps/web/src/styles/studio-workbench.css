@@ -1385,3 +1385,15 @@
   background: color-mix(in srgb, #7c3aed 12%, transparent);
   color: #6d28d9;
 }
+
+.studio-source-meta { padding: 16px; border: 1px solid var(--uvai-border); border-radius: 12px; font-size: 13px; }
+.studio-source-meta h2 { font-size: 18px; font-weight: 600; margin-block-end: 8px; }
+.studio-source-meta p { color: var(--uvai-ink-soft); }
+.studio-source-meta dl { margin-block-start: 12px; display: grid; gap: 8px; font-size: 12px; }
+.studio-source-meta dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.studio-source-meta dd { overflow-wrap: anywhere; color: var(--uvai-ink-soft); }
+.studio-sample-notice { padding: 12px 16px; border: 1px solid var(--uvai-warn-border); border-radius: 10px; background: var(--uvai-warn-bg); color: var(--uvai-warn-ink); font-size: 12px; }
+.studio-evidence-steps { display: grid; gap: 8px; padding: 16px; border: 1px solid var(--uvai-border); border-radius: 12px; font-size: 12px; }
+.studio-evidence-steps li { display: flex; justify-content: space-between; gap: 12px; color: var(--uvai-ink-soft); }
+.studio-evidence-steps [data-state='done'] span:last-child { color: var(--uvai-success-ink); }
+.studio-evidence-steps [data-state='failed'] span:last-child { color: var(--uvai-danger-ink); }

@@ -74,7 +74,13 @@ describe('installed dependency consumer compatibility', () => {
   it.each([
     ['root tools', () => rootRequire('undici')],
     ['web runtime', () => webRequire('undici')],
-    ...['@ai-sdk/provider-utils', '@workflow/world-local', '@workflow/world-vercel', '@vercel/blob']
+    [
+      '@ai-sdk/provider-utils',
+      () => createRequire(
+        createRequire(webRequire.resolve('ai/package.json')).resolve('@ai-sdk/provider-utils'),
+      )('undici'),
+    ],
+    ...['@workflow/world-local', '@workflow/world-vercel', '@vercel/blob']
       .map((name) => [name, () => createRequire(webRequire.resolve(name))('undici')] as const),
   ] as const)('%s uses its own Undici Agent with a real loopback response', async (_name, load) => {
     // Resolve from the actual consumer so nested Undici 6/7 and root 8 all run.

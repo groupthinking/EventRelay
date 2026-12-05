@@ -88,7 +88,6 @@ import {
   loadSamplePack,
   replaySamplePack,
 } from '@/lib/sample-pack';
-import '@/styles/studio-simple.css';
 
 function getYouTubeId(url: string) {
   return extractYouTubeId(url) || '';
