@@ -9,6 +9,8 @@ export const SITEMAP_ROUTES = [
   '/docs/api',
   '/privacy',
   '/terms',
+  '/youtube-to-agent-tasks',
+  '/compare/youextractor',
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
