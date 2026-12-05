@@ -207,7 +207,7 @@ Quick access to key documentation:
 | `.github/QUICKREF.md` | Quick reference card | All developers |
 | `.github/copilot-instructions.md` | Copilot context | AI assistants |
 | `.github/mcp-config.md` | MCP documentation | MCP users |
-| `.github/README.md` | Config overview | Team leads |
+| `.github/CONFIGURATION.md` | Config overview | Team leads |
 | `CLAUDE.md` | Claude AI reference | Claude users |
 | `docs/CLAUDE.md` | Architecture guide | All developers |
 
