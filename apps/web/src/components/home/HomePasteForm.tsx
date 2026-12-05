@@ -71,6 +71,18 @@ export default function HomePasteForm({ variant = 'classic' }: { variant?: 'clas
           aria-describedby={helpId}
           className={onramp ? 'live-onramp-field' : 'uvai-input min-w-0 flex-1 font-mono text-sm'}
         />
+        {onramp && (
+          <Link
+            href="/studio?sample=1"
+            className="live-onramp-sample"
+            data-testid="home-try-sample"
+            title="Try a cached real pack — no sign-in"
+          >
+            <Sparkles size={16} aria-hidden="true" />
+            <span>Try a sample</span>
+            <span className="sr-only"> — cached real pack, no sign-in</span>
+          </Link>
+        )}
         <button
           type="submit"
           aria-label="Build from video in Studio"
@@ -89,13 +101,6 @@ export default function HomePasteForm({ variant = 'classic' }: { variant?: 'clas
           Opens Studio to extract a Video Pack and inspect source-linked tasks. Transcript quality varies by source.
         </p>
       )}
-      {onramp ? (
-        <Link href="/studio?sample=1" className="live-onramp-sample" data-testid="home-try-sample">
-          <Sparkles size={16} aria-hidden="true" />
-          Try a sample
-          <span className="live-onramp-sample-note">cached real pack · no sign-in</span>
-        </Link>
-      ) : null}
     </form>
   );
 }

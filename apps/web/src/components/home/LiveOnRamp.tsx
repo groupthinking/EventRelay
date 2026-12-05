@@ -1,5 +1,6 @@
 import Nav from '@/components/Nav';
 import HomePasteForm from '@/components/home/HomePasteForm';
+import DailyVideoCarousel from '@/components/home/DailyVideoCarousel';
 import './live-onramp.css';
 
 const STAGES = ['Transcript', 'Chapters', 'Keyframes', 'Tasks', 'Checks', 'Dispatch'] as const;
@@ -8,7 +9,7 @@ const STAGES = ['Transcript', 'Chapters', 'Keyframes', 'Tasks', 'Checks', 'Dispa
 export default function LiveOnRamp() {
   return (
     <main className="live-onramp" data-testid="live-onramp">
-      <Nav />
+      <Nav showContrastToggle={false} />
       <section aria-labelledby="home-heading" className="live-onramp-hero">
         <p className="live-onramp-kicker">
           <span className="live-onramp-dot" aria-hidden="true" />
@@ -17,10 +18,7 @@ export default function LiveOnRamp() {
         <h1 id="home-heading" className="live-onramp-title">
           Paste a video. <em>Watch it turn into work.</em>
         </h1>
-        <p className="live-onramp-lede">
-          UVAI builds a hashed Video Pack in front of you: transcript, chapters, keyframes, and
-          timestamped tasks with proposed checks, ready to edit and dispatch.
-        </p>
+        <DailyVideoCarousel />
         <HomePasteForm variant="onramp" />
         <ol className="live-onramp-stages" aria-label="What Studio builds, in order">
           {STAGES.map((stage, index) => (
@@ -30,9 +28,6 @@ export default function LiveOnRamp() {
             </li>
           ))}
         </ol>
-        <p className="live-onramp-fineprint">
-          Transcript quality varies by source. Checks stay proposed until they run.
-        </p>
       </section>
     </main>
   );

@@ -28,6 +28,17 @@ afterEach(() => {
 });
 
 describe('HomePasteForm', () => {
+  it('places the sample link inside the URL bar only on the live onramp', () => {
+    const { unmount } = render(<HomePasteForm variant="onramp" />);
+    const sample = screen.getByTestId('home-try-sample');
+    expect(sample.closest('.live-onramp-input')).not.toBeNull();
+    expect(sample.getAttribute('href')).toBe('/studio?sample=1');
+    expect(screen.getByRole('button', { name: 'Build from video in Studio' }).closest('.live-onramp-input')).not.toBeNull();
+    unmount();
+    render(<HomePasteForm />);
+    expect(screen.queryByTestId('home-try-sample')).toBeNull();
+  });
+
   it('identifies an invalid YouTube URL and announces the existing error', () => {
     mocks.submitHomePaste.mockReturnValue(null);
     render(<HomePasteForm />);
