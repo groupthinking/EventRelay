@@ -1,8 +1,14 @@
 # UVAI
 
-UVAI (https://uvai.io) turns a public YouTube URL into a hashed Video Pack: architecture, artifacts, and stack tools.
+> UVAI (Universal Video Action Intelligence) turns a public YouTube URL into a hashed Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks. You review the pack in the Studio workbench and export the tasks as JSON; on the Workflow Pro plan you can also confirm dispatch of tasks to backend agents. UVAI is open source (MIT); the code lives at https://github.com/groupthinking/EventRelay.
+
+This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-variation tool listed at uvai.app, and it is unrelated to uvai.dev (an AI API gateway).
 
 ## Product
+
+- [Home](https://uvai.io/): paste a YouTube URL to start a Video Pack run
+- [Studio](https://uvai.io/studio): inspect the transcript, chapters, keyframes, tasks and proposed checks; export tasks
+- [Pricing](https://uvai.io/pricing): Core plan (no price listed on the page); Workflow Pro is $39/month or $390/year; or self-host the MIT source. Stripe Checkout shows the exact amount before payment.
 
 Paste a YouTube URL. The video extractor is Gemini 3.8 Flash through the Vercel AI Gateway (`google/gemini-3.8-flash`). Video Pack persistence is Upstash REST (`KV_REST_API_*` or `UPSTASH_REDIS_REST_*`).
 
@@ -14,9 +20,15 @@ YouTube is the ingest source. TikTok, Instagram, X, and Facebook URLs are not ac
 - Maintain: $199/mo per live product
 - Ship: per-job quote
 
-## HTTP
+## API (for developers and coding agents)
 
-- `POST /api/video/pack` starts or reuses a pack. A new extraction responds `202` with `x-billable-requests: 1` and consumes one daily admission slot. A stored pack responds with `x-billable-requests: 0`.
+- [API reference](https://uvai.io/docs/api)
+- `POST https://uvai.io/api/video/pack` with `{"url": "https://www.youtube.com/watch?v=VIDEO_ID"}` starts a Video Pack. A current ready pack is returned from cache; outdated packs can require quota-controlled re-extraction. A new extraction is subject to quotas: HTTP 402 means the free limit was reached (sign in or upgrade); HTTP 429 can mean a daily limit, global daily capacity, or per-minute throttling. Honor `Retry-After` when provided. HTTP 503 can indicate a temporary admission or extraction failure. No API key is needed.
+- `GET https://uvai.io/api/video/pack?video_id=VIDEO_ID` polls a pack: HTTP 202 while processing. Only consume `data` when HTTP 200 has JSON `status: "success"`; HTTP 200 with `status: "error"` reports a stored extraction failure with no pack. HTTP 404 means the pack was not found.
+- `GET https://uvai.io/api` returns the service descriptor (name, version, status)
+- Example: `GET https://uvai.io/api/video/pack?video_id=auJzb1D-fag` returns a cached sample pack
+
+- `POST /api/video/pack` starts or reuses a pack. A new extraction responds `202` with `x-billable-requests: 1` and consumes one daily admission slot. A current cached pack responds with `x-billable-requests: 0`.
 - `GET /api/video/pack` reads a pack by `video_id`, `url`, or `source_hash`. `x-billable-requests: 0`.
 - `POST /api/transcribe` fetches a transcript. `code` is `verified_transcript` when captions were acquired, `derived_context_only` (HTTP 206) when only search context was found, or `transcription_unavailable` when nothing usable came back.
 - `POST /api/mcp` is the Video Pack MCP server. Tools: `video_pack_create`, `video_pack_read`. Create uses the same admission gate as `POST /api/video/pack`.
@@ -39,6 +51,14 @@ Streamable HTTP JSON at `https://uvai.io/api/mcp`. When `EVENTRELAY_API_KEY` is 
 
 Watch-page YouTube captions are tried first and are not billed to Supadata. If `SUPADATA_API_KEY` is set, a miss may call Supadata `GET /v1/transcript` with `mode=native` only (existing captions, 1 credit, including HTTP 206). `mode=generate` is not used.
 
-## Docs
+## Limits
 
-Human reference: https://uvai.io/docs/api
+- Works with public YouTube videos. Transcript quality varies by source.
+- Checks are proposed and stay unrun until they are run; a task is not verified just because it was exported.
+- Exporting a workspace does not prove that the app shown in the video was recreated, installed, tested, or deployed.
+
+## Source and contact
+
+- [GitHub: groupthinking/EventRelay](https://github.com/groupthinking/EventRelay) (MIT). EventRelay is the repository name; the product is UVAI.
+- [AGENTS.md](https://github.com/groupthinking/EventRelay/blob/main/AGENTS.md): product facts for coding agents
+- X: [@groupthinking](https://x.com/groupthinking)
