@@ -98,9 +98,12 @@ describe('OneLoopStudio IDE shell', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it('keeps task retrieval visible but hides export and preflight until a pack exists', () => {
+  it('renders hybrid-D IdeShell with Get tasks, Export, and Check always in the toolbar', () => {
     render(<OneLoopStudio />);
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
+    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
+    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
+    expect(screen.getByTestId('studio-stage-plane')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-toolbar')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-chat-pane')).toBeTruthy();
@@ -108,8 +111,8 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.queryByTestId('studio-ide-splitter-left')).toBeNull();
     expect(screen.queryByTestId('studio-ide-splitter-right')).toBeNull();
     expect(screen.getByTestId('studio-ide-run').textContent?.trim()).toBe('Get tasks');
-    expect(screen.queryByTestId('studio-ide-ship')).toBeNull();
-    expect(screen.queryByTestId('studio-deploy-button')).toBeNull();
+    expect(screen.getByTestId('studio-ide-ship')).toBeTruthy();
+    expect(screen.getByTestId('studio-deploy-button')).toBeTruthy();
     expect(screen.queryByTestId('studio-act-button')).toBeNull();
     expect(screen.queryByTestId('studio-build-live-button')).toBeNull();
     expect(screen.queryByTestId('studio-ide-delete-pack')).toBeNull();
@@ -448,7 +451,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(videoPane.textContent).toContain(pack.provenance.source_hash);
     expect(videoPane.textContent).toContain('Review the source before acting');
     expect(videoPane.textContent).toContain('not platform history');
-    expect(screen.queryByTestId('studio-stage-plane')).toBeNull();
+    expect(screen.getByTestId('studio-stage-plane').textContent?.trim()).toBe('proposed');
   });
 
   it('shows the stack in a pack with tools in Tasks & Tools and renders chat + output panes', async () => {
@@ -533,7 +536,8 @@ describe('OneLoopStudio IDE shell', () => {
     fireEvent.change(screen.getByLabelText('YouTube URL'), { target: { value: running.url } });
     fireEvent.click(screen.getByTestId('studio-ide-run'));
     await screen.findByTestId('studio-ide-cancel');
-    expect(screen.getByTestId('studio-stage-workspace').getAttribute('data-results')).toBe('true');
+    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
+    expect(screen.getByTestId('studio-stage-workspace')).toBeTruthy();
     const steps = screen.getByTestId('studio-extraction-steps');
     expect(steps.querySelector('[data-step="transcript"]')?.getAttribute('data-state')).toBe('idle');
     expect(steps.querySelector('[data-step="events"]')?.getAttribute('data-state')).toBe('done');
@@ -574,10 +578,13 @@ describe('OneLoopStudio IDE shell', () => {
     });
 
     render(<OneLoopStudio />);
+    fireEvent.click(screen.getByTestId('studio-activity-tools'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
     const jumpBtn = screen.getByTestId('studio-quick-jump-0') as HTMLButtonElement;
     expect(jumpBtn.disabled).toBe(false);
     fireEvent.click(jumpBtn);
     expect(seekToMock).toHaveBeenCalledWith(12);
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('video');
 
     seekToMock.mockReset();
     fireEvent.change(screen.getByLabelText('YouTube URL'), {

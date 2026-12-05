@@ -11,6 +11,7 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Restore hybrid-D `StudioIdeShell` on `/studio` (VIDEO·AGENTS·TOOLS·FILES·CANVAS·CODE activity rail + Stage). #2944’s source-to-tasks shell regressed the standing studio charter; marketing `/` stays HomePasteForm. Related: #2958.
 - Bound the PR iteration loop's workflow-run scan to the last seven days. Related: #2751.
 - Video Pack lookups now report noncanonical durable source identities as conflicts; pack POSTs return 409 without metering or replacing the stored row. Related: #2379.
 - Simplify Home and Studio to YouTube URL -> reviewable tasks: one URL entry, source/results layout, Tasks / Transcript tabs, on-demand chat, and progressively disclosed export/build controls. Unify teal/Inter tokens, retain source and gate checks, and stop inferring pipeline stages from elapsed time. Research, source references and verification procedure: [design system](.superdesign/design-system.md#research-rationale--2026-12-04). Screenshot source: bundled Video Pack `auJzb1D-fag` with its existing provenance hash; no live-extraction claim.
