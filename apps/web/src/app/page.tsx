@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import HomePasteForm from '@/components/home/HomePasteForm';
+import ProductJsonLd from '@/components/ProductJsonLd';
 import '@/styles/home-simple.css';
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
+      <ProductJsonLd />
       <Nav />
       <main className="home-simple">
         <section className="home-simple-hero" aria-labelledby="home-heading">
