@@ -163,7 +163,31 @@ describe('runTranscriptTeam', () => {
     ).rejects.toThrow('analyzer bug');
   });
 
-  it('returns null when captions miss (captions-only, no paid fallback)', async () => {
+  it('records supadata-native when that lookup supplied the captions', async () => {
+    const result = await runTranscriptTeam(
+      { videoId: 'auJzb1D-fag', sourceUrl: SOURCE_URL },
+      {
+        fetchCaptions: async () => ({
+          transcript: 'word '.repeat(80),
+          segments: captionSegments(4, 20),
+          source: 'supadata-native',
+        }),
+        analyzeChunk: async (chunk) => ({
+          index: chunk.index,
+          start_s: chunk.start_s,
+          end_s: chunk.end_s,
+          bullets: ['Noted'],
+          entities: [],
+          analyzed: true,
+        }),
+      },
+    );
+    expect(result?.source).toBe('supadata-native');
+    expect(result?.acquisitionMethod).toBe('supadata-native');
+    expect(result?.paidProvidersCalled).toEqual(['supadata-native']);
+  });
+
+  it('returns null when the injected caption fetch misses', async () => {
     const analyzeChunk = vi.fn();
     const result = await runTranscriptTeam(
       { videoId: 'auJzb1D-fag', sourceUrl: SOURCE_URL },

@@ -1,29 +1,24 @@
 @import "tailwindcss";
 @config "../../tailwind.config.js";
 
-/* ============================================
-   UVAI Design System V2 — Muse-based rebuild
-   CEO decision 2026-10-07: full site rebuild.
-   Warm minimalism. Typography leads. No decoration.
-   ============================================ */
-
 :root {
-  /* Warm paper surfaces */
-  --uvai-bg: #FAF9F7;
-  --uvai-surface: #FFFFFF;
-  --uvai-surface-warm: #F5F3F0;
-  --uvai-border: #E8E5E0;
-  --uvai-border-strong: #D8D3CC;
+  --uvai-bg: #020617;
+  --uvai-surface: #0f172a;
+  --uvai-surface-warm: #172033;
+  --uvai-border: #243047;
+  --uvai-border-strong: #3b4a63;
 
-  /* Warm ink */
-  --uvai-ink: #1C1B1A;
-  --uvai-ink-soft: #6B675F;
-  --uvai-ink-faint: #A8A29A;
+  /* Ink */
+  --uvai-ink: #ffffff;
+  --uvai-ink-soft: #bdc8d8;
+  --uvai-ink-faint: #93a4b8;
 
-  /* One accent, restrained */
-  --uvai-accent: #C2410C;
-  --uvai-accent-hover: #A83708;
-  --uvai-accent-soft: #FFF3EB;
+  /* One accent */
+  --uvai-accent: #14b8a6;
+  --uvai-accent-hover: #2dd4bf;
+  --uvai-accent-soft: rgba(20, 184, 166, 0.14);
+  --uvai-accent-ink: #5eead4;
+  --uvai-on-accent: #042f2e;
 
   /* Quiet semantics */
   --uvai-success: #2F7D4F;
@@ -31,9 +26,9 @@
   --uvai-danger: #B3261E;
 
   /* Typography */
-  --font-display: "Newsreader", "Source Serif 4", Georgia, serif;
+  --font-display: "Inter", system-ui, -apple-system, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
   /* Motion */
   --transition-fast: 150ms ease;
@@ -49,23 +44,23 @@ html {
 }
 
 body {
-  font-family: var(--font-body);
+  font-family: var(--font-body), system-ui, sans-serif;
   background: var(--uvai-bg);
   color: var(--uvai-ink);
   line-height: 1.6;
   font-size: 16px;
 }
 
-/* Display type: serif, editorial */
+/* Display and controls share the same type family. */
 .font-display {
-  font-family: var(--font-display);
+  font-family: var(--font-display), system-ui, sans-serif;
   font-weight: 400;
   letter-spacing: -0.01em;
   line-height: 1.15;
 }
 
 h1, h2, h3 {
-  font-family: var(--font-display);
+  font-family: var(--font-display), system-ui, sans-serif;
   font-weight: 400;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -73,13 +68,13 @@ h1, h2, h3 {
 }
 
 h4, h5, h6 {
-  font-family: var(--font-body);
+  font-family: var(--font-body), system-ui, sans-serif;
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.4;
 }
 
-code, pre { font-family: var(--font-mono); }
+code, pre { font-family: var(--font-mono), ui-monospace, monospace; }
 
 /* ---------- Buttons: two variants only ---------- */
 .uvai-btn {
@@ -88,7 +83,7 @@ code, pre { font-family: var(--font-mono); }
   justify-content: center;
   gap: 0.5rem;
   padding: 0.7rem 1.4rem;
-  font-family: var(--font-body);
+  font-family: var(--font-body), system-ui, sans-serif;
   font-weight: 500;
   font-size: 0.9rem;
   line-height: 1;
@@ -102,7 +97,7 @@ code, pre { font-family: var(--font-mono); }
 
 .uvai-btn-primary {
   background: var(--uvai-accent);
-  color: #fff;
+  color: var(--uvai-on-accent);
 }
 .uvai-btn-primary:hover:not(:disabled) { background: var(--uvai-accent-hover); }
 
@@ -135,7 +130,7 @@ code, pre { font-family: var(--font-mono); }
   border: 1px solid var(--uvai-border-strong);
   border-radius: 8px;
   color: var(--uvai-ink);
-  font-family: var(--font-body);
+  font-family: var(--font-body), system-ui, sans-serif;
   font-size: 0.95rem;
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -143,7 +138,7 @@ code, pre { font-family: var(--font-mono); }
 .uvai-input:focus {
   outline: none;
   border-color: var(--uvai-accent);
-  box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.12);
+  box-shadow: 0 0 0 3px var(--uvai-accent-soft);
 }
 
 /* ---------- Labels: small, quiet ---------- */
@@ -164,7 +159,7 @@ code, pre { font-family: var(--font-mono); }
 ::-webkit-scrollbar-thumb { background: var(--uvai-border-strong); border-radius: 5px; border: 2px solid var(--uvai-bg); }
 ::-webkit-scrollbar-thumb:hover { background: var(--uvai-ink-faint); }
 
-::selection { background: rgba(194, 65, 12, 0.18); }
+::selection { background: var(--uvai-accent-soft); }
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

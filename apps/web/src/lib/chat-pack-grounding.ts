@@ -164,6 +164,13 @@ export async function resolveChatPackGrounding(
       'Video Pack storage is temporarily unavailable. Try again in a moment.',
     );
   }
+  if (lookup.outcome === 'identity_conflict') {
+    return packFailure(
+      409,
+      'pack_identity_conflict',
+      'Stored Video Pack source identity requires review.',
+    );
+  }
   if (lookup.outcome === 'miss') {
     return packFailure(
       404,
@@ -174,4 +181,3 @@ export async function resolveChatPackGrounding(
 
   return readyPackFromRecord(lookup.record, binding);
 }
-

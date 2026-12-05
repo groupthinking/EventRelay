@@ -56,33 +56,19 @@ test.describe('UVAI Production-Path Smoke Suite', () => {
     await page.goto('/');
 
     await expect(page).toHaveTitle(/UVAI/i);
-    await expect(page.getByText('Universal Video Action Intelligence')).toBeVisible();
-    await expect(
-      page.getByRole('heading', {
-        name: /Turn a YouTube URL into a hashed Video Pack in Studio\./i,
-      })
-    ).toBeVisible();
-    await expect(page.getByText(/Transcript quality varies by source/i)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Turn YouTube into\s*your next steps/i })).toBeVisible();
+    await expect(page.getByText(/Transcript quality varies by source/i).first()).toBeVisible();
     await expect(page.getByText('Loading studio')).toHaveCount(0);
     await expect(page.getByLabel(/YouTube URL/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /Run in Studio/i })).toBeVisible();
-    await expect(page.getByTestId('home-workflow-pro-selected-price')).toHaveText('$39/mo');
-    await expect(page.getByText(/Paste a YouTube URL/i).first()).toBeVisible();
-    await expect(page.getByText(/Start in Studio/i)).toBeVisible();
-    await expect(page.getByText(/transcript, event, and action outputs/i)).toBeVisible();
-    await expect(page.getByRole('link', { name: /Get Pro/i }).first()).toBeVisible();
-    await expect(page.getByTestId('home-pro-checkout')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Monthly checkout/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Annual checkout/i })).toBeVisible();
-    await expect(page.getByTestId('pro-checkout-button')).toBeVisible();
-    await expect(page.getByTestId('turnstile-widget')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Get tasks' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Try a real sample/ })).toBeVisible();
   });
 
   test('Features and playground fold into Home', async ({ page }) => {
     const features = await page.goto('/features');
     expect(features?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/(\?.*)?$/);
-    await expect(page.getByText('Universal Video Action Intelligence')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/Turn YouTube into\s*your next steps/i);
 
     const playground = await page.goto('/playground');
     expect(playground?.status()).toBeLessThan(400);
@@ -105,14 +91,12 @@ test.describe('UVAI Production-Path Smoke Suite', () => {
       expect(status).toBeLessThan(400);
       await expect(page).toHaveURL(/\/studio(\?.*)?$/);
     }
-    await expect(page.locator('h1')).toContainText(/Paste a YouTube URL/i);
   });
 
   test('Home paste navigates to Studio with the video query', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel(/YouTube URL/i).fill('https://www.youtube.com/watch?v=auJzb1D-fag');
-    await page.getByRole('button', { name: /Run in Studio/i }).click();
+    await page.getByRole('button', { name: 'Get tasks' }).click();
     await expect(page).toHaveURL(/\/studio\?video=/);
-    await expect(page.locator('h1')).toContainText(/Paste a YouTube URL/i);
   });
 });

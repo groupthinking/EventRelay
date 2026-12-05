@@ -25,7 +25,7 @@ from youtube_extension.utils.gemini_parameters import without_deprecated_samplin
 logger = logging.getLogger(__name__)
 
 GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"
-DEFAULT_MODEL = os.getenv("VERCEL_AI_MODEL", "google/gemini-2.0-flash")
+DEFAULT_MODEL = os.getenv("VERCEL_AI_MODEL", "google/gemini-3.8-flash")
 
 
 def _resolve_gateway_key() -> str:

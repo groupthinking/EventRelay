@@ -20,10 +20,12 @@ import {
   type VideoPackStack,
 } from '@/lib/video-pack-types';
 import {
+  assertDurableVideoPackStorageConfigured,
   claimPackProcessing,
-  getPackRecord,
+  getPackRecordWithMeta,
   isProcessingStale,
   putPackRecord,
+  VideoPackIdentityConflictError,
   type VideoPackRecord,
 } from '@/lib/video-pack-store';
 import { applyKeyframeImageHonesty } from '@/lib/keyframe-image-path';
@@ -34,6 +36,11 @@ import {
   type ExtractedVideoPackSpec,
 } from '@/lib/video-pack-extractor';
 import { VIDEO_PACK_VIDEO_MODEL } from '@/lib/video-pack-shard-planner';
+import {
+  admitVideoPackExtraction,
+  secondsUntilUtcReset,
+  type VideoPackAdmission,
+} from '@/lib/billing/video-pack-admission';
 
 export {
   VIDEO_PACK_EXTRACT_PIPELINE_VERSION,
@@ -192,11 +199,11 @@ export function applyExtractedSpec(
   const salvaged = spec.spec_json_salvaged === true;
   const pack = applyKeyframeImageHonesty({
     ...identity,
-    ...(salvaged
-      ? {
-          metrics: { ...identity.metrics, spec_json_salvaged: 1 },
-        }
-      : {}),
+    metrics: {
+      ...identity.metrics,
+      ...(salvaged ? { spec_json_salvaged: 1 } : {}),
+      ...(spec.caption_outcome ? { caption_outcome: spec.caption_outcome } : {}),
+    },
     transcript: spec.transcript,
     keyframes: spec.keyframes,
     concepts: spec.concepts,
@@ -443,7 +450,82 @@ export async function persistVideoPackExtraction(identity: VideoPackV0Json): Pro
   }
 }
 
-export async function handleIdentityPackPost(request: Request): Promise<Response> {
+type AdmittedVideoPack = Extract<VideoPackAdmission, { allowed: true }>;
+
+/** Machine-readable start receipt (#2214). Requester is a digest, never an email. */
+function emitStartReceipt(
+  admission: AdmittedVideoPack,
+  identity: VideoPackV0Json,
+  outcome: 'started' | 'start_failed',
+): void {
+  console.info(
+    JSON.stringify({
+      scope: 'video-pack-admission',
+      event: 'extraction_start_receipt',
+      outcome,
+      requester: admission.requester,
+      plan: admission.plan,
+      quota_day: admission.day,
+      quota: admission.quota,
+      video_id: identity.video_id,
+      source_url: identity.source_url,
+      source_hash: identity.provenance.source_hash,
+      extract_pipeline: VIDEO_PACK_EXTRACT_PIPELINE_VERSION,
+      at: new Date().toISOString(),
+    }),
+  );
+}
+
+function admissionDeniedResponse(
+  admission: Extract<VideoPackAdmission, { allowed: false }>,
+): NextResponse {
+  console.info(
+    JSON.stringify({
+      scope: 'video-pack-admission',
+      event: 'extraction_denied',
+      reason: admission.reason,
+      requester: admission.requester,
+      plan: admission.plan,
+      quota: admission.quota ?? null,
+    }),
+  );
+  if (admission.reason === 'quota_store_unavailable') {
+    return NextResponse.json(
+      { status: 'error', error: 'Video pack extraction quota is unavailable; no extraction was started.' },
+      { status: 503 },
+    );
+  }
+  const headers = { 'Retry-After': String(secondsUntilUtcReset()) };
+  if (admission.reason === 'global_quota') {
+    return NextResponse.json(
+      { status: 'error', error: 'Daily Video Pack extraction capacity is exhausted. Try again tomorrow.', reason: 'global_quota' },
+      { status: 429, headers },
+    );
+  }
+  return NextResponse.json(
+    {
+      status: 'error',
+      error:
+        admission.plan === 'pro'
+          ? 'Daily Video Pack extraction limit reached.'
+          : 'Free Video Pack extraction limit reached. Sign in or upgrade to Pro for more.',
+      reason: 'subject_quota',
+      plan: admission.plan,
+      upgradeRequired: admission.plan !== 'pro',
+      quota: admission.quota,
+    },
+    { status: admission.status, headers },
+  );
+}
+
+function ensureBillableHeader(response: Response, fallback: '0' | '1'): Response {
+  if (!response.headers.has('x-billable-requests')) {
+    response.headers.set('x-billable-requests', fallback);
+  }
+  return response;
+}
+
+async function handleIdentityPackPostInner(request: Request): Promise<Response> {
   let body: Record<string, unknown> | null = null;
   try {
     const parsed: unknown = await request.json();
@@ -459,7 +541,20 @@ export async function handleIdentityPackPost(request: Request): Promise<Response
   const { identity } = resolved;
   const sourceHash = identity.provenance.source_hash;
 
-  const existing = await getPackRecord(sourceHash);
+  const existingLookup = await getPackRecordWithMeta(sourceHash);
+  if (existingLookup.outcome === 'identity_conflict') {
+    return NextResponse.json(
+      { status: 'error', error: 'Stored pack source identity requires review' },
+      { status: 409 },
+    );
+  }
+  if (existingLookup.outcome === 'store_error') {
+    return NextResponse.json(
+      { status: 'error', error: 'Video pack store read failed; no extraction was started.' },
+      { status: 503 },
+    );
+  }
+  const existing = existingLookup.outcome === 'hit' ? existingLookup.record : null;
   const existingVideoId = existing?.state === 'ready' ? existing.pack.video_id : existing?.video_id;
   const existingSource = existing?.state === 'ready' ? existing.pack.source_url : existing?.source_url;
   if (existing && (existingVideoId !== identity.video_id || existingSource !== identity.source_url)) {
@@ -480,6 +575,19 @@ export async function handleIdentityPackPost(request: Request): Promise<Response
     // A new POST retries after a visible failure; GET keeps serving the error.
   }
 
+  // #2214: admission before any claim or paid work. Cache hits above stay free.
+  let admission: VideoPackAdmission;
+  try {
+    assertDurableVideoPackStorageConfigured();
+    admission = await admitVideoPackExtraction(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Video pack admission failed.';
+    return NextResponse.json({ status: 'error', error: message }, { status: 503 });
+  }
+  if (!admission.allowed) {
+    return admissionDeniedResponse(admission);
+  }
+
   let claimed: Awaited<ReturnType<typeof claimPackProcessing>>;
   try {
     claimed = await claimPackProcessing(
@@ -493,16 +601,28 @@ export async function handleIdentityPackPost(request: Request): Promise<Response
       { reclaimReady: reclaimReady },
     );
   } catch (error) {
+    await admission.release();
+    if (error instanceof VideoPackIdentityConflictError) {
+      return NextResponse.json(
+        { status: 'error', error: error.message },
+        { status: 409 },
+      );
+    }
     const message = error instanceof Error ? error.message : 'Video pack claim failed.';
     return NextResponse.json({ status: 'error', error: message }, { status: 503 });
   }
   if (claimed !== 'claimed') {
+    // Another request owns this video's work; this one starts nothing paid.
+    await admission.release();
     return recordToResponse(claimed);
   }
 
   try {
     await startVideoPackExtraction(identity);
+    emitStartReceipt(admission, identity, 'started');
   } catch (error) {
+    await admission.release();
+    emitStartReceipt(admission, identity, 'start_failed');
     const message = error instanceof Error ? error.message : 'Unable to start Video Pack extraction.';
     console.error('[video-pack] durable workflow start failed:', message);
     await putPackRecord({
@@ -524,11 +644,16 @@ export async function handleIdentityPackPost(request: Request): Promise<Response
       source_url: identity.source_url,
       source_hash: sourceHash,
     }),
-    { status: 202 },
+    { status: 202, headers: { 'x-billable-requests': '1' } },
   );
 }
 
-export async function handleIdentityPackGet(request: Request): Promise<Response> {
+/** Pack POST. A newly started Gemini extraction is `x-billable-requests: 1`. Cache hits and denials are 0. */
+export async function handleIdentityPackPost(request: Request): Promise<Response> {
+  return ensureBillableHeader(await handleIdentityPackPostInner(request), '0');
+}
+
+async function handleIdentityPackGetInner(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const sourceHash = url.searchParams.get('source_hash')?.trim() ?? '';
   const rawId = url.searchParams.get('video_id') ?? url.searchParams.get('videoId');
@@ -546,21 +671,49 @@ export async function handleIdentityPackGet(request: Request): Promise<Response>
         { status: 400 },
       );
     }
-    const record = await getPackRecord(sourceHash);
-    if (!record) {
+    const lookup = await getPackRecordWithMeta(sourceHash);
+    if (lookup.outcome === 'identity_conflict') {
+      return NextResponse.json(
+        { status: 'error', error: 'Stored pack source identity requires review' },
+        { status: 409 },
+      );
+    }
+    if (lookup.outcome === 'store_error') {
+      return NextResponse.json(
+        { status: 'error', error: 'Video pack store read failed.' },
+        { status: 503 },
+      );
+    }
+    if (lookup.outcome === 'miss') {
       return NextResponse.json({ status: 'error', error: 'Video pack not found' }, { status: 404 });
     }
-    return recordToResponse(record);
+    return recordToResponse(lookup.record);
   }
 
   const resolved = resolveIdentityFromFields(rawId, rawUrl);
   if (resolved instanceof NextResponse) {
     return resolved;
   }
-  const record = await getPackRecord(resolved.identity.provenance.source_hash);
-  if (!record) {
+  const lookup = await getPackRecordWithMeta(resolved.identity.provenance.source_hash);
+  if (lookup.outcome === 'identity_conflict') {
+    return NextResponse.json(
+      { status: 'error', error: 'Stored pack source identity requires review' },
+      { status: 409 },
+    );
+  }
+  if (lookup.outcome === 'store_error') {
+    return NextResponse.json(
+      { status: 'error', error: 'Video pack store read failed.' },
+      { status: 503 },
+    );
+  }
+  if (lookup.outcome === 'miss') {
     return NextResponse.json({ status: 'error', error: 'Video pack not found' }, { status: 404 });
   }
-  return recordToResponse(record);
+  return recordToResponse(lookup.record);
 }
 
+/** Pack GET never starts extraction. */
+export async function handleIdentityPackGet(request: Request): Promise<Response> {
+  return ensureBillableHeader(await handleIdentityPackGetInner(request), '0');
+}

@@ -30,6 +30,9 @@ checkout:
   fetch: ["*"]
   fetch-depth: 0
 engine: copilot
+runtimes:
+  python:
+    version: "3.12"
 lsp:
   python:
     command: pyright-langserver
@@ -112,11 +115,17 @@ pre-agent-steps:
         }
 
         const [runs, pulls, issues] = await Promise.all([
-          github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-            owner,
-            repo,
-            per_page: 100,
-          }),
+          github.paginate(
+            github.rest.actions.listWorkflowRunsForRepo,
+            { owner, repo, per_page: 100 },
+            (response, done) => {
+              // Runs are returned newest first; older pages cannot affect this window.
+              if (response.data.some((run) => now - new Date(run.created_at).getTime() > weekMs)) {
+                done();
+              }
+              return response.data;
+            },
+          ),
           github.paginate(github.rest.pulls.list, {
             owner,
             repo,
@@ -230,6 +239,7 @@ safe-outputs:
       - "uv.lock"
   push-to-pull-request-branch:
     target: "*"
+    required-labels: [automation, ai-agent]
     if-no-changes: warn
     allowed-files:
       - ".github/workflows/**"

@@ -10,7 +10,7 @@ workflow; this README is the index.
 |----------|------|---------|---------|
 | CI | `ci.yml` | push / PR to `main` | Blocking type-check and lint for `apps/web` and Python, build the web app, run unit tests |
 | Coverage | `coverage.yml` | push / PR to `main`,`develop`; manual | Generate pytest coverage and upload lcov to Qlty |
-| gh-aw Validation | `gh-aw-validation.yml` | push / PR to `main` on gh-aw files; manual | Pin `gh aw` to `v1.0.1`, compile custom EventRelay `.md` workflows, and run validate + actionlint + zizmor + poutine checks |
+| gh-aw Validation | `gh-aw-validation.yml` | push / PR to `main` on gh-aw files; manual | Pin `gh aw` to `v1.2.2`, compile custom EventRelay `.md` workflows, and run validate + actionlint + zizmor + poutine checks |
 | Repo Assist | `repo-assist.md` / `.lock.yml` | manual (`workflow_dispatch`) | Read-only status reporter: checks `docs/AGENT_CAPABILITIES_CHECKLIST.md` and `docs/REPO_MAP.md` against the current tree and posts a single summary comment; never writes to branches, labels, or pull requests |
 | PR Iteration Loop | `pr-iteration-loop.md` / `.lock.yml` | issue opened; PR opened/ready; weekdays + weekly; push to `main` | Long-running verified loop that selects one failing/stale repository checkpoint, iterates on one canonical draft PR, records durable memory, and can publish a discussion digest with chart assets |
 | CodeQL Analysis | `codeql-analysis.yml` | push / PR to `main`; weekly (Mon 06:00 UTC) | Static security analysis for JavaScript/TypeScript and Python |
@@ -18,7 +18,7 @@ workflow; this README is the index.
 | Dependency Review | `dependency-review.yml` | push to `main`; all PRs | Seed main-branch dependency snapshots and review new dependencies for vulnerabilities and license policy |
 | Secret Scan | `secret-scan.yml` | push to `main`; all PRs | gitleaks scan of the working tree |
 | Dependabot Auto Merge | `dependabot-auto-merge.yml` | `pull_request_target`, `check_suite` | Approve and auto-merge patch/minor Dependabot PRs (majors excluded) |
-| PR Checks | `pr-checks.yml` | PR opened/edited/synchronize | Validate PR title (conventional commits) and description |
+| PR Checks | `pr-checks.yml` | PR opened/edited/synchronize | Validate metadata/security evidence; fork and Dependabot findings use check annotations without comment writes |
 | Auto Label | `auto-label.yml` | PR opened/reopened/synchronize | Label PRs by changed file type (docs, tests, python, etc.) |
 | Auto-Assign Issues | `auto-assign.yml` | issue opened | Assign new issues to the repository owner |
 | Issue Triage | `issue-triage.yml` | issue opened | Auto-label new issues by keyword and post a triage comment |
@@ -27,12 +27,21 @@ workflow; this README is the index.
 | Close stale issues | `stale.yml` | daily (00:00 UTC) | Mark and close stale issues and PRs |
 | Branch Cleanup | `branch-cleanup.yml` | manual; push sentinel on `claude/branch-cleanup-*` | Gated archive-then-delete of branches (dry-run by default); push `[restore-branch:<branch>]` sentinel to restore a deleted branch from its archive tag |
 | E2E Tests | `e2e-tests.yml` | push / PR to `main` | Run Vitest E2E pipeline tests against production or the PR's Vercel preview deployment and report results on the PR |
-| Autonomous Video Processing | `autonomous-video-processing.yml` | manual; `workflow_call` | Batch-process YouTube videos by category (matrix) through the ATLAS→PRISM→FORGE→SENTINEL stage pipeline, emitting per-video correlation-ID manifests |
 | Real Video Processing (Cloud) | `real-processing.yml` | manual | Process a single video: transcript and/or AI analysis |
 | Emergency Stop | `emergency-stop.yml` | manual (typed confirmation) | Operational kill-switch announcement for running automation |
-| Repository Reconciliation | `repository-reconciliation.yml` | daily (13:17 UTC); manual; repository state changes | Drift report and reminders for untracked ready PRs; excludes Dependabot and code examples from missing-issue checks. Competing PRs and stale branches require owner decisions; no PR closure or branch deletion. |
+| Repository Reconciliation | `repository-reconciliation.yml` | daily (13:17 UTC); manual; same-repository PR and other repository state changes | Fork PRs remain in scheduled inventories; no fork-event writes. Drift report and reminders for untracked ready PRs; excludes Dependabot and code examples from missing-issue checks. Competing PRs and stale branches require owner decisions; no PR closure or branch deletion. |
 
 ## Key Workflows
+
+### PR Iteration Loop — `pr-iteration-loop.md`
+
+The checkpoint seed scans workflow runs in newest-first order and stops after
+the first page containing a run older than seven days. If selection fails,
+inspect the `Select deterministic checkpoint seed` step and the Actions API
+response before retrying. When changing this scan, preserve the seven-day
+boundary and oldest-failure priority, run
+`python -m pytest -o addopts='' tests/unit/test_pr_iteration_run_pagination.py`,
+and regenerate the lock with `gh aw compile pr-iteration-loop --validate --approve`.
 
 ### CodeQL Analysis — `codeql-analysis.yml`
 
@@ -74,53 +83,6 @@ Generates pytest coverage and uploads lcov to Qlty.
 - The test step enforces the current 84.2% floor (`--cov-fail-under=84.2`, no
   `continue-on-error`, no `|| true`) so failures cannot report green. The 90%
   target remains a ratchet destination, not the current enforced floor.
-
-### Autonomous Video Processing — `autonomous-video-processing.yml`
-
-The batch video pipeline. It is the repository's first reusable workflow
-(`workflow_call`), so it also establishes the convention: `workflow_dispatch`
-and `workflow_call` declare the *same* input names and every step reads them
-through the `inputs` context (never `github.event.inputs`), so a single job body
-serves both triggers.
-
-All logic lives in versioned, unit-tested scripts rather than inline heredocs:
-
-| Script | Job | Responsibility |
-|--------|-----|----------------|
-| `scripts/ci/autonomous_video_plan.py` | `prepare` | Build the category matrix; fail closed if the batch exceeds the video or model-call cap |
-| `scripts/ci/autonomous_video_processing.py` | `process` | Discover videos, run the stage pipeline, write the manifest tree |
-| `scripts/ci/autonomous_video_summary.py` | `summary` | Aggregate per-category manifests into the run status and workflow outputs |
-
-**Modes.** `pipeline_mode: discovery` (default) discovers candidates and writes
-manifests without invoking any generation API — this is the dry-run path for the
-whole pipeline. `pipeline_mode: full` executes every stage and fails closed while
-the Phase 2 agents are unimplemented.
-
-**Stage roles.** ATLAS, PRISM, FORGE and SENTINEL are role labels mapped onto the
-existing `PipelineOrchestrator` stages (`video-ingest`, `research-grounding`,
-`code-gen`, `quality-gate`) — see `STAGES` in
-`scripts/ci/autonomous_video_processing.py`. They are deliberately *not* a second
-agent system.
-
-**Evidence.** Each run writes a manifest tree retained for 30 days:
-
-```
-pipeline_output/<category>/run.json
-pipeline_output/<category>/videos/<video_id>/manifest.json
-pipeline_output/<category>/videos/<video_id>/stages/{atlas,prism,forge,sentinel}.json
-```
-
-Every video carries a deterministic correlation ID that is repeated in each stage
-record, so any artifact can be linked back to its originating run.
-
-**Guardrails.**
-
-- `max_videos_per_run` and `max_model_calls` are enforced in `prepare`, before any
-  external call; an over-budget batch never starts.
-- Discovery returning zero videos is a failure, not an empty success.
-- A video is `delivered` only when every stage — including the terminal SENTINEL
-  QA stage — reports success. The deliverables artifact upload is conditioned on
-  that status, so a blocked run publishes evidence but never deliverables.
 
 ## Adding More Workflows
 
@@ -164,17 +126,8 @@ applied, and this log is now the record of record (the standalone
   requires the dedicated `CODEX_API_KEY` secret so runs fail fast with an
   explicit error instead of falling back ambiguously. Lock files are compiled
   with the pinned gh-aw version enforced by `gh-aw-validation.yml`.
-- **Fixed** `autonomous-video-processing.yml` — the old "processing" step only
-  incremented a counter, so every run claimed success. Logic now lives in
-  `scripts/ci/autonomous_video_{plan,processing,summary}.py`; status is derived
-  from real stage records (`discovered` → `blocked`/`failed` → `delivered`).
-  ATLAS / PRISM / FORGE / SENTINEL are *role labels* over the existing
-  `src/agents/pipeline_orchestrator.py` stages (`video-ingest`,
-  `research-grounding`, `code-gen`, `quality-gate`; `STAGES` constant), not a
-  second agent roster — a parallel pipeline would contradict the
-  single-workflow principle. The workflow has no `contents: write`; evidence
-  is artifact-only (30-day retention).
 - **Removed** `deploy-cloud-run.yml` — deployed the deleted Python backend (`uvai-backend` service) to Cloud Run; nothing remains to deploy (`BACKEND_URL` is unset in every environment), so the workflow was removed.
+- **Removed** `autonomous-video-processing.yml` — empty `STAGE_RUNNERS` fail-closed theater for ATLAS/PRISM/FORGE/SENTINEL; not on the authorized Video Pack / Origin G.A.T.E. ship path.
 
 ## Resources
 
