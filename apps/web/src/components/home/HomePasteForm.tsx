@@ -27,17 +27,23 @@ export default function HomePasteForm() {
   };
 
   return (
-    <form onSubmit={onSubmit} className="mx-auto w-full max-w-2xl">
+    <form
+      onSubmit={onSubmit}
+      toolname="extract_youtube_video_pack"
+      tooldescription="Open UVAI Studio and extract a structured Video Pack, transcript, chapters, and agent workflow from a YouTube URL"
+      className="home-paste-form"
+    >
       <label htmlFor="home-youtube-url" className="uvai-label mb-2 block text-left">
         YouTube URL
       </label>
-      <div className="template-source-input">
+      <div className="home-paste-input">
         <Link2 size={18} aria-hidden="true" className="template-source-icon" />
         <input
           id="home-youtube-url"
+          name="youtubeUrl"
           value={value}
           onChange={(event) => setValue(event.target.value)}
-          placeholder="https://www.youtube.com/watch?v=auJzb1D-fag"
+          placeholder="Paste a YouTube link"
           autoComplete="off"
           inputMode="url"
           aria-invalid={Boolean(error)}
@@ -46,10 +52,9 @@ export default function HomePasteForm() {
         />
         <button
           type="submit"
-          aria-label="Build from video in Studio"
-          className="template-send home-build-button"
+          className="uvai-btn uvai-btn-primary"
         >
-          <span>Build from video</span>
+          <span>Get tasks</span>
           <ArrowRight size={18} aria-hidden="true" />
         </button>
       </div>
@@ -59,7 +64,7 @@ export default function HomePasteForm() {
         </p>
       ) : (
         <p id="home-youtube-url-help" className="mt-2 text-left text-xs" style={{ color: 'var(--uvai-ink-faint)' }}>
-          Opens Studio to extract a Video Pack and inspect source-linked tasks. Transcript quality varies by source.
+          Start with a tutorial, walkthrough, or process recording.
         </p>
       )}
     </form>

@@ -7,9 +7,11 @@ export const maxDuration = 120;
 
 /**
  * POST /api/transcribe — parse JSON, then `fetchTranscript`.
+ * 200 `verified_transcript`, 206 `derived_context_only`,
  * 400 `input_required` / `invalid_json`, 429 `rate_limited`,
  * 500 `billing_not_configured` or `transcription_failed`,
  * 503 `transcription_unavailable`.
+ * Responses include `x-billable-requests` (1 only for a Supadata native hit).
  */
 export async function POST(request: Request) {
   try {
@@ -52,12 +54,26 @@ export async function POST(request: Request) {
       language: language as string,
     });
 
+    const billable = String(result.billableRequests === 1 ? 1 : 0);
     if (!result.success) {
+      if (result.derivedContent) {
+        return NextResponse.json(
+          {
+            success: false,
+            verified: false,
+            code: 'derived_context_only',
+            error: result.error || 'No verified transcript was available; only derived context was found.',
+            transcript: '',
+            derivedContent: result.derivedContent,
+          },
+          { status: 206, headers: { 'x-billable-requests': '0' } },
+        );
+      }
       // Distinguish error severity for appropriate HTTP status
       if (result.error?.includes('url or audioUrl')) {
         return NextResponse.json(
           { success: false, error: result.error, code: 'input_required', transcript: '' },
-          { status: 400 }
+          { status: 400, headers: { 'x-billable-requests': '0' } },
         );
       } else if (result.error?.includes('rate limit')) {
         return NextResponse.json(
@@ -68,7 +84,7 @@ export async function POST(request: Request) {
             retry_after: 60,
             transcript: '',
           },
-          { status: 429 }
+          { status: 429, headers: { 'x-billable-requests': '0' } },
         );
       } else if (result.error?.includes('billing')) {
         return NextResponse.json(
@@ -81,7 +97,7 @@ export async function POST(request: Request) {
             // stated `details` was gone from it. `code` is what clients branch on.
             transcript: '',
           },
-          { status: 500 }
+          { status: 500, headers: { 'x-billable-requests': '0' } },
         );
       }
 
@@ -93,11 +109,14 @@ export async function POST(request: Request) {
           code: 'transcription_unavailable',
           transcript: '',
         },
-        { status: 503 }
+        { status: 503, headers: { 'x-billable-requests': '0' } },
       );
     }
 
-    return NextResponse.json(result);
+    return NextResponse.json(
+      { ...result, code: 'verified_transcript' },
+      { headers: { 'x-billable-requests': billable } },
+    );
   } catch (error) {
     // Failures here can carry upstream provider text (OpenAI/Gemini/backend),
     // which may include account identifiers, quota state or partial API keys.

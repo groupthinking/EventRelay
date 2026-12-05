@@ -1,6 +1,6 @@
 {
   "issue": "https://github.com/groupthinking/EventRelay/issues/2169",
-  "updated": "2026-11-09",
+  "updated": "2026-12-05",
   "migrations_dir": "apps/web/supabase/migrations",
   "supabase_project_ref": "nsfrhirwsjqwhagtuaxx",
   "notes": "Repository inventory only. No live database was read or changed. 'migrated' means a checked-in migration defines the table; whether it is applied to a given database must be confirmed separately.",
@@ -10,6 +10,15 @@
       "schema": "public",
       "model_source": "apps/web/src/lib/studio/chat-store.ts",
       "migration": "apps/web/supabase/migrations/20260912214530_create_private_studio_chat_ownership.sql",
+      "status": "migrated",
+      "rls": "forced",
+      "access": "service_role only"
+    },
+    {
+      "name": "projects",
+      "schema": "public",
+      "model_source": "apps/web/src/lib/projects/project-store.ts",
+      "migration": "apps/web/supabase/migrations/20261127090000_create_projects.sql",
       "status": "migrated",
       "rls": "forced",
       "access": "service_role only"

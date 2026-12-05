@@ -1,81 +1,226 @@
 # SQL model and migration truth (AUDIT-007 / #2169)
 
-## Current state — 2026-11-09
+## Current repository evidence
 
-Machine-readable inventory: [`docs/schema_inventory.json`](schema_inventory.json). It is
-guarded by `tests/unit/test_schema_inventory.py`, which fails if a listed source or
-migration file is missing, if the shared-state migration drifts from the SQLAlchemy
-models (columns, types, nullability, primary keys, indexes, foreign keys), or if a
-migrated table stops forcing row-level security.
+The active database schema is owned by checked-in Supabase migrations under
+`apps/web/supabase/migrations/`. The shared-state SQLAlchemy tables are also declared
+in `src/youtube_extension/services/shared_sql_state.py`: PostgreSQL requires their
+migration, while local SQLite continues to create them with `metadata.create_all()`.
 
-Migrations live in `apps/web/supabase/migrations/` and are named
-`<UTC yyyymmddhhmmss>_<snake_case_description>.sql`.
+The legacy Alembic inventory from the original audit is not active in this tree. There
+is no `alembic.ini` or `src/youtube_extension/backend/migrations/` directory.
 
-| Table | Model / owner | Migration | RLS | Access |
-| --- | --- | --- | --- | --- |
-| `studio_chats` | `apps/web/src/lib/studio/chat-store.ts` | `20260912214530_create_private_studio_chat_ownership.sql` | enabled + forced | `service_role` only |
-| `shared_sessions` | `src/youtube_extension/services/shared_sql_state.py` | `20261109062000_create_service_role_shared_state_tables.sql` | enabled + forced | `service_role` only |
-| `shared_timeline_events` | same | same | enabled + forced | `service_role` only |
-| `shared_a2a_messages` | same | same | enabled + forced | `service_role` only |
+## Active model to migration matrix
 
-### Schema ownership for the shared-state tables
+<!-- MIGRATION_TRUTH_MATRIX_START -->
+```json
+{
+  "production_domains": [
+    {
+      "service": "apps/web studio ownership",
+      "table": "studio_chats",
+      "model_contract_file": "apps/web/src/lib/studio/chat-store.ts",
+      "migration_file": "apps/web/supabase/migrations/20260912214530_create_private_studio_chat_ownership.sql",
+      "columns": [
+        "id",
+        "owner_subject",
+        "request_id",
+        "request_hash",
+        "v0_chat_id",
+        "title",
+        "pack_source_hash",
+        "creation_state",
+        "created_at",
+        "updated_at"
+      ],
+      "rls": "enabled+forced",
+      "tenant_boundary": "owner_subject + service_role access",
+      "status": "reconciled"
+    },
+    {
+      "service": "apps/web project workspace",
+      "table": "projects",
+      "model_contract_file": "apps/web/src/lib/projects/project-store.ts",
+      "migration_file": "apps/web/supabase/migrations/20261127090000_create_projects.sql",
+      "columns": [
+        "id",
+        "owner_subject",
+        "source_hash",
+        "source_url",
+        "title",
+        "visibility",
+        "created_at",
+        "updated_at"
+      ],
+      "rls": "enabled+forced",
+      "tenant_boundary": "owner_subject + service_role access",
+      "status": "reconciled"
+    },
+    {
+      "service": "internal runtime shared SQL state",
+      "table": "shared_sessions",
+      "model_contract_file": "src/youtube_extension/services/shared_sql_state.py",
+      "migration_file": "apps/web/supabase/migrations/20261109062000_create_service_role_shared_state_tables.sql",
+      "columns": [
+        "session_id",
+        "payload",
+        "version",
+        "created_at",
+        "updated_at"
+      ],
+      "rls": "enabled+forced",
+      "tenant_boundary": "service_role access",
+      "status": "reconciled"
+    },
+    {
+      "service": "internal runtime shared SQL state",
+      "table": "shared_timeline_events",
+      "model_contract_file": "src/youtube_extension/services/shared_sql_state.py",
+      "migration_file": "apps/web/supabase/migrations/20261109062000_create_service_role_shared_state_tables.sql",
+      "columns": [
+        "id",
+        "session_id",
+        "timestamp",
+        "summary",
+        "content"
+      ],
+      "rls": "enabled+forced",
+      "tenant_boundary": "service_role access",
+      "status": "reconciled"
+    },
+    {
+      "service": "internal runtime shared SQL state",
+      "table": "shared_a2a_messages",
+      "model_contract_file": "src/youtube_extension/services/shared_sql_state.py",
+      "migration_file": "apps/web/supabase/migrations/20261109062000_create_service_role_shared_state_tables.sql",
+      "columns": [
+        "id",
+        "sender",
+        "recipient",
+        "conversation_id",
+        "timestamp",
+        "content"
+      ],
+      "rls": "enabled+forced",
+      "tenant_boundary": "service_role access",
+      "status": "reconciled"
+    }
+  ],
+  "runtime_managed_domains": [
+    {
+      "service": "internal runtime shared SQL state",
+      "table": "shared_sessions",
+      "owner_file": "src/youtube_extension/services/shared_sql_state.py",
+      "columns": [
+        "session_id",
+        "payload",
+        "version",
+        "created_at",
+        "updated_at"
+      ],
+      "migration_strategy": "supabase_migration_postgres_sqlite_create_all",
+      "production_applicability": "production_reachable_via_database_url",
+      "status": "migrated"
+    },
+    {
+      "service": "internal runtime shared SQL state",
+      "table": "shared_timeline_events",
+      "owner_file": "src/youtube_extension/services/shared_sql_state.py",
+      "columns": [
+        "id",
+        "session_id",
+        "timestamp",
+        "summary",
+        "content"
+      ],
+      "migration_strategy": "supabase_migration_postgres_sqlite_create_all",
+      "production_applicability": "production_reachable_via_database_url",
+      "status": "migrated"
+    },
+    {
+      "service": "internal runtime shared SQL state",
+      "table": "shared_a2a_messages",
+      "owner_file": "src/youtube_extension/services/shared_sql_state.py",
+      "columns": [
+        "id",
+        "sender",
+        "recipient",
+        "conversation_id",
+        "timestamp",
+        "content"
+      ],
+      "migration_strategy": "supabase_migration_postgres_sqlite_create_all",
+      "production_applicability": "production_reachable_via_database_url",
+      "status": "migrated"
+    }
+  ],
+  "alembic_status": {
+    "state": "retired",
+    "note": "The original audit's Alembic revisions are absent; checked-in Supabase migrations are the active schema history."
+  }
+}
+```
+<!-- MIGRATION_TRUTH_MATRIX_END -->
 
-- **PostgreSQL / Supabase:** the migration is the only schema source.
-  `SharedSQLStateStore` no longer runs `metadata.create_all()` there; it inspects the
-  database and raises `SharedStateSchemaError` (naming the migration) if a table or
-  column is missing, or PostgreSQL tables lack forced RLS, deny-all client ACLs,
-  required service-role grants or their secured serial sequences. Existing tables
-  from `create_all()` therefore cannot pass by having the right columns alone.
-  `AgentOrchestrator` already catches this and falls back to its
-  in-memory A2A log with a warning; `scripts/maintenance/session_orchestration_manager.py`
-  fails loudly.
-- **SQLite (local default, tests):** `create_all()` still creates the tables, so local
-  runs need no setup.
-- The migration is idempotent (`create table if not exists`, `create index if not
-  exists`), so it can be applied to a database where an older build already created
-  these tables with `create_all()`. That path was checked against PostgreSQL 17: the
-  resulting schema is identical to a fresh apply.
+## Schema ownership and drift guards
 
-### Tenancy and RLS strategy
+- **PostgreSQL / Supabase:** the checked-in shared-state migration owns the schema.
+  `SharedSQLStateStore` does not run `metadata.create_all()` against PostgreSQL. It
+  validates the tables, columns, RLS, effective client and server privileges, role
+  attributes, schema, and serial sequences. Incomplete or insecure schemas raise
+  `SharedStateSchemaError` naming the required migration; tables created by an older
+  `create_all()` path do not pass merely because their columns exist.
+- **SQLite:** `metadata.create_all()` remains enabled for local use and tests.
+- Applying the shared-state migration is idempotent and can harden existing tables
+  without changing their data. It must still be applied deliberately before deploying
+  code that requires it.
+- `AgentOrchestrator` may degrade to its in-memory A2A log when optional shared-store
+  initialization raises a SQLAlchemy error. The session orchestration manager fails
+  loudly instead.
+- `tests/unit/test_schema_inventory.py` checks the machine-readable inventory and
+  shared-state migration against the SQLAlchemy definitions. The migration-truth
+  matrix test checks ordered migration coverage for `studio_chats` and `projects`, and
+  checks the shared-state Python table definitions against their PostgreSQL migration
+  and SQLite creation strategy.
 
-Tables written only by trusted server code are service-role only: RLS enabled and
-forced, no policies, all privileges revoked from `public`, `anon` and `authenticated`,
-and `select, insert, update, delete` granted to `service_role` (sequences: `usage,
-select`). The connecting role must be `service_role` or another role with `BYPASSRLS`
-(on Supabase, `postgres` has it). A role without `BYPASSRLS` — including a table owner,
-because RLS is forced — reads zero rows and cannot write.
+## RLS and tenant strategy
+
+`studio_chats` and `projects` use `owner_subject` filtering, forced RLS, and
+`service_role` access. Their ownership uniqueness constraints are respectively
+`(owner_subject, request_id)` and `(owner_subject, source_hash)`. The optional
+`studio_chats.project_id` relationship remains deferred.
+
+The shared-state tables are server-only: RLS is enabled and forced, there are no
+policies, privileges are revoked from `public`, `anon`, and `authenticated`, and CRUD
+is granted to `service_role`; the serial sequences grant only `usage, select`.
+PostgreSQL startup validation checks the effective security state, including inherited
+ACLs and role attributes. The connecting server role must have `BYPASSRLS`; membership
+does not inherit that attribute.
 
 ## Not yet reconciled
 
 - `supabase/supabase_setup.sql` (projects, chats, files, media, mcp_logs, nods_page,
-  nods_page_section): a Docker init script, not a migration; RLS enabled but not forced,
-  with owner/authenticated policies. Needs its own migrate-or-retire decision.
-- `infrastructure/database/query_optimization.sql` (video_processing_results,
-  api_usage_optimized, performance_metrics_optimized): unmanaged script, no application
-  model, no migration. `index_analysis.py` inspects video_processing_results and
-  performance_metrics_optimized.
-- `supabase/setup_mcp_db.js` attempts to create `mcp_contexts`; bootstrap script,
-  no checked-in migration or RLS.
-- `src/integration/supabase_db.py` `generate_schema_sql()` emits template tables
-  (profiles, subscriptions) for generated apps; out of scope for EventRelay's own schema.
-- The Supabase CLI config is `supabase/config.toml` (project `nsfrhirwsjqwhagtuaxx`),
-  while migrations are in `apps/web/supabase/migrations/`. Applying them is a manual
-  step until the two are aligned.
+  nods_page_section) is a Docker init script, not a migration. Its RLS is enabled but
+  not forced and it includes owner/authenticated policies; it needs a separate
+  migrate-or-retire decision.
+- `infrastructure/database/query_optimization.sql` defines
+  `video_processing_results`, `api_usage_optimized`, and
+  `performance_metrics_optimized`; it is an unmanaged script with no application
+  model or migration. `infrastructure/database/index_analysis.py` inspects
+  `video_processing_results` and `performance_metrics_optimized`.
+- `supabase/setup_mcp_db.js` attempts to create `mcp_contexts`; it has no checked-in
+  migration or RLS.
+- `src/integration/supabase_db.py` emits `profiles` and `subscriptions` as templates
+  for generated apps, outside EventRelay's own schema.
+- The Supabase CLI config is `supabase/config.toml` (project
+  `nsfrhirwsjqwhagtuaxx`), while migrations are in `apps/web/supabase/migrations/`.
+  Applying them remains a deliberate human step until the paths are aligned.
 
-## Deployment
+## Plain PostgreSQL prerequisites
 
-Applying migrations to the live Supabase project is a human step; nothing in this
-repository applies them automatically. Before applying
-`20261109062000_create_service_role_shared_state_tables.sql`, check whether any
-deployed service's `DATABASE_URL` / `EVENTRELAY_SHARED_STATE_DATABASE_URL` already
-created these tables via `create_all()` — if so they currently have no RLS and default
-grants, and the migration will lock them down in place.
-
-### Plain PostgreSQL prerequisites
-
-Supabase supplies `anon`, `authenticated`, and `service_role`. A plain PostgreSQL
-administrator must provision these roles **before applying the migration**. Run the
-following only for roles confirmed absent (existing roles must be inspected, not replaced):
+Supabase supplies `anon`, `authenticated`, and `service_role`. Before applying the
+shared-state migration to plain PostgreSQL, an administrator must inspect and provision
+the required roles if absent:
 
 ```sql
 CREATE ROLE anon NOLOGIN;
@@ -84,37 +229,28 @@ CREATE ROLE service_role NOLOGIN BYPASSRLS;
 GRANT USAGE ON SCHEMA public TO service_role;
 ```
 
-Then apply the checked-in migration as the database owner or administrator. Connect
-the server with a dedicated login role that has `BYPASSRLS` and inherits the
-`service_role` object grants, or use an appropriately configured `service_role`
-login. `BYPASSRLS` itself is not inherited through role membership. Provision login
-authentication through the database's secret-management process; never commit it.
-Client-facing roles must have neither `BYPASSRLS` nor membership in privileged
-server roles. No application start-up path creates roles or applies migrations.
+Apply the migration as the database owner or administrator. The server must connect
+with a suitable `BYPASSRLS` role that receives the `service_role` object grants, or as
+an appropriately configured `service_role` login. Do not replace existing roles
+without inspecting them; configure login credentials through secret management.
+Client-facing roles must not have `BYPASSRLS` or membership in privileged server roles.
+No application startup path creates roles or applies migrations.
 
-## History
+## Deployment and acceptance
 
-The October 2026 version of this file noted that the backend model modules and the three
-Alembic revisions (`001`–`003`) named in the original audit, and
-`tests/unit/test_migration_truth.py`, are absent from the tree. That remains true; the
-legacy Alembic chain is treated as retired, not restored.
+Applying migrations to the live Supabase project is a human step; this repository does
+not apply them automatically. Before applying
+`20261109062000_create_service_role_shared_state_tables.sql`, check whether deployed
+services already created the tables with the old `create_all()` behavior. The migration
+hardens them in place, but this documentation does not claim that it has been applied
+to production.
 
-## Disposable PostgreSQL acceptance
-
-`scripts/testing/verify_shared_state_postgres.py` starts its own temporary PostgreSQL
-cluster (optional `pgserver` and `psycopg` packages), refuses IP listeners, and tests
-legacy tables, effective client privileges, role attributes, sequence access,
-server-role writes, fresh-store readback and a hostile `search_path`. Run from the
-repository root with `PYTHONPATH=src python scripts/testing/verify_shared_state_postgres.py`.
-It never reads deployment database environment variables.
-
-The November 12, 2026 local attempt was blocked before server startup by
-`PermissionError: [Errno 1] Operation not permitted` when creating the private
-Unix socket. The same script subsequently passed all **13 cases on PostgreSQL
-16.2** in the isolated GitHub runner at source head
+`scripts/testing/verify_shared_state_postgres.py` starts a disposable local PostgreSQL
+cluster, refuses IP listeners, and tests legacy schemas, RLS/ACL and role failures,
+server-role writes, fresh-store reads, and hostile `search_path` handling. It does not
+read deployment database environment variables. All 13 cases passed on PostgreSQL
+16.2 in the isolated GitHub runner at source head
 `190fc17f7b38a19978094e08aaf3deac5f745c59`:
 [acceptance run](https://github.com/groupthinking/EventRelay/actions/runs/43347589645/job/131630572786).
-The runner verified no IP listener and stopped and deleted the temporary cluster.
-This establishes disposable PostgreSQL acceptance for that source, not application
-of the migration or acceptance against any production database. The separate
-environment-gated real-PostgreSQL unit test remains skipped in local unit runs.
+The runner stopped and deleted its temporary cluster. This is disposable acceptance,
+not production database acceptance.

@@ -1,0 +1,121 @@
+.home-simple {
+  padding: clamp(24px, 5vw, 72px) 20px 32px;
+}
+
+.home-simple-hero {
+  max-inline-size: 760px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.home-simple-hero > .uvai-label {
+  color: var(--uvai-accent-ink);
+}
+
+.home-simple-hero h1 {
+  margin-block: 18px;
+  font-size: clamp(36px, 5.2vw, 64px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+}
+
+.home-simple-intro {
+  max-inline-size: 520px;
+  margin: 0 auto 30px;
+  color: var(--uvai-ink-soft);
+  font-size: 17px;
+}
+
+.home-paste-form {
+  max-inline-size: 640px;
+  margin-inline: auto;
+}
+
+.home-paste-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--uvai-border-strong);
+  border-radius: 12px;
+  background: var(--uvai-surface);
+}
+
+.home-paste-input:focus-within {
+  outline: 2px solid var(--uvai-accent);
+  outline-offset: 3px;
+}
+
+.home-paste-input .uvai-input {
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.home-paste-input .uvai-btn {
+  min-block-size: 44px;
+  flex-shrink: 0;
+}
+
+.home-sample-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  margin-block-start: 16px;
+  font-size: 14px;
+  color: var(--uvai-accent-ink);
+}
+
+.home-simple-note,
+.home-simple-footnote {
+  color: var(--uvai-ink-soft);
+  font-size: 12px;
+}
+
+.home-output-preview {
+  max-inline-size: 1120px;
+  margin: 48px auto 24px;
+  border: 1px solid var(--uvai-border-strong);
+  border-radius: 16px;
+  background: var(--uvai-surface);
+}
+
+.home-preview-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 20px;
+  border-block-end: 1px solid var(--uvai-border);
+  font-size: 14px;
+}
+
+.home-preview-label {
+  color: var(--uvai-ink-soft);
+  font-size: 12px;
+}
+
+.home-output-preview img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.home-output-preview figcaption {
+  padding: 14px 20px;
+  border-block-start: 1px solid var(--uvai-border);
+  font-size: 12px;
+  color: var(--uvai-ink-soft);
+}
+
+.home-simple-footnote { text-align: center; }
+.home-simple-footnote a { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 480px) {
+  .home-paste-input { flex-wrap: wrap; }
+  .home-paste-input .uvai-btn { inline-size: 100%; }
+  .home-simple-hero h1 { font-size: 36px; }
+}
