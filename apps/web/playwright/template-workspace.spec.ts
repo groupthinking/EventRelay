@@ -21,26 +21,24 @@ for (const width of [390, 1280]) {
     await page.screenshot({ path: test.info().outputPath(`pricing-${width}.png`), fullPage: true });
 
     await page.goto('/studio?sample=1');
-    await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-shell', 'source-to-tasks');
+    await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-shell', 'hybrid-d');
+    await expect(page.getByTestId('studio-activity-rail')).toBeVisible();
+    await expect(page.getByTestId('studio-stage-plane')).toBeVisible();
     await expect(page.getByLabel('YouTube URL', { exact: true })).toHaveValue('https://www.youtube.com/watch?v=auJzb1D-fag');
     await expect(page.getByTestId('studio-sample-notice')).toContainText('not a live extraction');
     const video = page.getByTestId('studio-ide-video-pane');
-    const results = page.getByTestId('studio-ide-output-pane');
-    if (width < 600) {
-      await page.getByRole('button', { name: 'Results', exact: true }).click();
-      await expect(results).toBeVisible();
-      await expect(video).toBeHidden();
-      await page.getByRole('button', { name: 'Video', exact: true }).click();
+    const chat = page.getByTestId('studio-ide-chat-pane');
+    if (width < 680) {
+      await page.getByRole('tab', { name: 'Source' }).click();
       await expect(video).toBeVisible();
+      await page.getByRole('tab', { name: 'Conversation' }).click();
+      await expect(chat).toBeVisible();
     } else {
       await expect(video).toBeVisible();
-      await expect(results).toBeVisible();
+      await expect(chat).toBeVisible();
+      await page.getByTestId('studio-activity-tools').click();
+      await expect(page.getByTestId('studio-ide-output-pane')).toBeVisible();
     }
-    if (width < 600) await page.getByRole('button', { name: 'Results', exact: true }).click();
-    await page.getByRole('button', { name: 'Ask about this video' }).click();
-    await expect(page.getByTestId('studio-ide-chat-pane')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('studio-ide-chat-pane')).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`studio-${width}.png`), fullPage: true });
   });

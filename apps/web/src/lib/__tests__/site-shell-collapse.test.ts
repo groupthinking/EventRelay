@@ -70,11 +70,12 @@ describe('Site shell collapse (Paper §5)', () => {
     expect(existsSync(join(webSrc, 'app/projects'))).toBe(true);
   });
 
-  it('Studio uses result tabs without a second activity rail', () => {
+  it('Studio activity rail is sole in-Studio nav — no deliverable tablist dual-nav', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     const shell = readSource('components/studio/StudioIdeShell.tsx');
-    expect(shell).toContain('studio-result-tabs');
-    expect(shell).not.toContain('studio-activity-rail');
+    expect(shell).toContain('studio-activity-rail');
+    expect(shell).toContain('data-shell="hybrid-d"');
+    expect(shell).toContain('aria-label="Stage"');
     expect(output).not.toContain('studio-ide-output-tablist');
     expect(output).not.toContain("label: 'Preview'");
     expect(output).not.toContain("label: 'Tasks & Tools'");

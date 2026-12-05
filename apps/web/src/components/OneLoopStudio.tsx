@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Download, Film, Play } from 'lucide-react';
+import { Download, Play } from 'lucide-react';
 import { parseTimestampToSeconds, extractYouTubeId } from '@/lib/timestamp';
 import { applyPackStackChecks, compileLinkedSop, type LinkedSop } from '@/lib/linked-sop';
 import {
@@ -135,10 +135,9 @@ export default function OneLoopStudio() {
   const completedChecks: string[] = [];
   const [preferDirectEmbed, setPreferDirectEmbed] = useState(false);
   const [samplePlayback, setSamplePlayback] = useState(false);
-  const [revealVideoNonce, setRevealVideoNonce] = useState(0);
   const [fitScreen, setFitScreen] = useState(false);
   const fitToggleRef = useRef<HTMLButtonElement>(null);
-  const [activityMode, setActivityMode] = useState<StudioActivityMode>('tools');
+  const [activityMode, setActivityMode] = useState<StudioActivityMode>('video');
   const [quoteSignal, setQuoteSignal] = useState<{ text: string; timestampSec?: number; nonce: number } | null>(null);
   const [outputSection, setOutputSection] = useState<OutputSection>('tasks');
   const [exportToast, setExportToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(
@@ -548,7 +547,6 @@ export default function OneLoopStudio() {
   // Any seek, including to the start, reveals the player so the cached cover cannot hide it.
   const seekActive = (seconds: number) => {
     setSamplePlayback(true);
-    setRevealVideoNonce((n) => n + 1);
     seekTo(seconds);
   };
   const exportPkg = async () => {
@@ -836,8 +834,7 @@ export default function OneLoopStudio() {
           </select>
         </div>
       ) : null}
-      {selected?.videoPack && (
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Pack actions">
+      <div className="flex items-center gap-1.5 sm:border-l sm:border-[var(--uvai-border-strong)] sm:pl-2" role="toolbar" aria-label="Pack actions">
         <button
           type="button"
           onClick={() => void exportPkg()}
@@ -852,8 +849,6 @@ export default function OneLoopStudio() {
           <Download className="h-4 w-4" aria-hidden />
           Export
         </button>
-        <details className="text-xs text-[var(--uvai-ink-soft)]">
-          <summary className="cursor-pointer content-center">Build options</summary>
         <button
           type="button"
           data-testid="studio-deploy-button"
@@ -865,10 +860,7 @@ export default function OneLoopStudio() {
         >
           {deployBusy ? 'Checking preflight…' : studioDeployButtonLabel(false)}
         </button>
-        <p className="max-w-sm py-2">{holdReason || studioDeployEnabledHint(false)}</p>
-        </details>
       </div>
-      )}
       <p className="w-full min-w-0 font-mono text-[11px] leading-snug text-[var(--uvai-ink-faint)]" role="status" data-testid="studio-ide-status">
         {statusText}
       </p>
@@ -1162,21 +1154,11 @@ export default function OneLoopStudio() {
 
   return (
     <div className="template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]">
-      <Nav rightSlot={<StudioAuthNavLink />} />
+      <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
 
       <StudioIdeShell
         activityMode={activityMode}
         onActivityChange={handleActivityChange}
-        revealVideoNonce={revealVideoNonce}
-        hasSource={Boolean(selected) || transcriptWorking}
-        hasPack={Boolean(selected?.videoPack) && !transcriptWorking}
-        hasResults={hasPayload || hasTaskEvidence || selected?.status === 'failed' || (!transcriptWorking && Boolean(selected))}
-        activeSection={outputSection}
-        emptyPane={<>
-          <Film size={32} className="studio-start-icon" aria-hidden="true" />
-          <h1>What do you want to put into practice?</h1>
-          <p>Start with a YouTube link. Get tasks you can check against the source.</p>
-        </>}
         toolbar={toolbarNode}
         videoPane={videoPaneNode}
         chatPane={chatNode}
