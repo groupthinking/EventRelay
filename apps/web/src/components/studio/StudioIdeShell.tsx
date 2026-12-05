@@ -273,7 +273,7 @@ export default function StudioIdeShell({
             })}
           </div>
           <Link
-            href="/#get-pro"
+            href="/pricing"
             data-testid="studio-activity-get-pro"
             className="studio-activity-rail__pro"
             title="Get Pro"

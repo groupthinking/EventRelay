@@ -20,6 +20,11 @@
   padding: 0;
 }
 
+/* Fit to screen keeps the 16:9 ratio and never crops; the whole player stays in view. */
+.uvai-cards.template-studio-shell .studio-player-frame[data-fit='true'] {
+  inline-size: min(100%, calc((100dvh - 96px) * 16 / 9));
+}
+
 /* ---- Webflow `.cc_toc` numbered syllabus (Chapters) — all widths ---- */
 .cc_toc {
   list-style: none;

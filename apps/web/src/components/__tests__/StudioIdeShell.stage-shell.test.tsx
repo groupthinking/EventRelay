@@ -35,6 +35,7 @@ describe('Cut 1 stage shell layout contract', () => {
     );
     expect(screen.queryByText(/HIRE/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /hire/i })).toBeNull();
+    expect(screen.getByTestId('studio-activity-get-pro').getAttribute('href')).toBe('/pricing');
   });
 
   it('keeps the stage mounted while context collapses and restores', () => {

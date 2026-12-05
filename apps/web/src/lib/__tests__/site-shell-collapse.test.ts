@@ -73,9 +73,15 @@ describe('Site shell collapse (Paper §5)', () => {
   it('Studio activity rail is sole in-Studio nav — no deliverable tablist dual-nav', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     const shell = readSource('components/studio/StudioIdeShell.tsx');
+    const workbench = readSource('components/OneLoopStudio.tsx');
+    const workbenchCss = readWebFile('src/styles/studio-workbench.css');
     expect(shell).toContain('studio-activity-rail');
     expect(shell).toContain('data-shell="hybrid-d"');
     expect(shell).toContain('aria-label="Stage"');
+    expect(shell).toContain('href="/pricing"');
+    expect(shell).not.toContain('href="/#get-pro"');
+    expect(workbench).toContain("setActivityMode('video')");
+    expect(workbenchCss).toContain(".studio-player-frame[data-fit='true']");
     expect(output).not.toContain('studio-ide-output-tablist');
     expect(output).not.toContain("label: 'Preview'");
     expect(output).not.toContain("label: 'Tasks & Tools'");

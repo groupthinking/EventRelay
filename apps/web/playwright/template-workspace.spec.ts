@@ -22,22 +22,29 @@ for (const width of [390, 1280]) {
 
     await page.goto('/studio?sample=1');
     await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-shell', 'hybrid-d');
-    await expect(page.getByTestId('studio-activity-rail')).toBeVisible();
-    await expect(page.getByTestId('studio-stage-plane')).toBeVisible();
     await expect(page.getByLabel('YouTube URL', { exact: true })).toHaveValue('https://www.youtube.com/watch?v=auJzb1D-fag');
     await expect(page.getByTestId('studio-sample-notice')).toContainText('not a live extraction');
     const video = page.getByTestId('studio-ide-video-pane');
     const chat = page.getByTestId('studio-ide-chat-pane');
     if (width < 680) {
+      // Activity rail is CSS-hidden ≤679px; mobile tabs drive Source / Conversation.
+      await expect(page.getByTestId('studio-activity-rail')).toBeHidden();
       await page.getByRole('tab', { name: 'Source' }).click();
       await expect(video).toBeVisible();
+      await expect(page.getByTestId('studio-stage-plane')).toBeVisible();
       await page.getByRole('tab', { name: 'Conversation' }).click();
       await expect(chat).toBeVisible();
     } else {
+      await expect(page.getByTestId('studio-activity-rail')).toBeVisible();
+      // Sample replay selects Tools; Stage stays visible, chat is context-hidden until Agents.
+      await page.getByTestId('studio-activity-video').click();
       await expect(video).toBeVisible();
+      await expect(page.getByTestId('studio-stage-plane')).toBeVisible();
+      await page.getByTestId('studio-activity-agents').click();
       await expect(chat).toBeVisible();
       await page.getByTestId('studio-activity-tools').click();
       await expect(page.getByTestId('studio-ide-output-pane')).toBeVisible();
+      await expect(page.getByTestId('studio-activity-get-pro')).toHaveAttribute('href', '/pricing');
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: test.info().outputPath(`studio-${width}.png`), fullPage: true });

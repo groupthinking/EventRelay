@@ -578,10 +578,13 @@ describe('OneLoopStudio IDE shell', () => {
     });
 
     render(<OneLoopStudio />);
+    fireEvent.click(screen.getByTestId('studio-activity-tools'));
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('tools');
     const jumpBtn = screen.getByTestId('studio-quick-jump-0') as HTMLButtonElement;
     expect(jumpBtn.disabled).toBe(false);
     fireEvent.click(jumpBtn);
     expect(seekToMock).toHaveBeenCalledWith(12);
+    expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('video');
 
     seekToMock.mockReset();
     fireEvent.change(screen.getByLabelText('YouTube URL'), {

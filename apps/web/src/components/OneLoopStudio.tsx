@@ -88,6 +88,7 @@ import {
   loadSamplePack,
   replaySamplePack,
 } from '@/lib/sample-pack';
+import '@/styles/studio-simple.css';
 
 function getYouTubeId(url: string) {
   return extractYouTubeId(url) || '';
@@ -545,8 +546,10 @@ export default function OneLoopStudio() {
       ? shellPack?.keyframes?.find((frame) => frame.image_path)
       : undefined;
   // Any seek, including to the start, reveals the player so the cached cover cannot hide it.
+  // On mobile the Source pane is activity-driven; switch to video so the seek is visible.
   const seekActive = (seconds: number) => {
     setSamplePlayback(true);
+    setActivityMode('video');
     seekTo(seconds);
   };
   const exportPkg = async () => {
