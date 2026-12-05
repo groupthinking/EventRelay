@@ -158,7 +158,7 @@ def test_dependency_review_submits_pr_head_snapshot_and_retries_warnings() -> No
     assert not any("focused" in step["name"].lower() for step in steps)
     assert _locked_action(submission["uses"]) == (
         "advanced-security/component-detection-dependency-submission-action"
-        "@a02aeda7a175ad4dd38a13c4d3ff2df9da8f2cf0"
+        "@9887d3a4295305f4e7b03a1cfdb2099d44cadf52"
     )
     assert submission["with"]["snapshot-sha"] == (
         "${{ github.event_name == 'pull_request' && "
