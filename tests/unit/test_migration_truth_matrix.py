@@ -405,13 +405,16 @@ def test_migration_truth_matrix_reconciles_active_sql_surfaces() -> None:
     for table_name, expected_cols in discovered_runtime_tables.items():
         entry = runtime_by_table[table_name]
         assert entry["owner_file"] == expected_owner_rel
-        assert entry["migration_strategy"] == "runtime_create_all"
+        assert entry["migration_strategy"] == (
+            "supabase_migration_postgres_sqlite_create_all"
+        )
         assert (
             entry["production_applicability"]
-            == "production_reachable_via_database_url_unresolved_migration"
+            == "production_reachable_via_database_url"
         )
-        assert entry["status"] == "runtime_create_all_unmigrated"
+        assert entry["status"] == "migrated"
         assert set(entry.get("columns", [])) == expected_cols
+        assert production_by_table[table_name]["columns"] == entry["columns"]
 
     assert "alembic_status" in matrix
     assert matrix["alembic_status"]["state"] in {"retired", "absent"}
@@ -456,4 +459,3 @@ def test_ordered_migration_chain_replay_and_drift_detectors(tmp_path: Path) -> N
     """
     assert _extract_studio_columns_from_row_schema(ts_sample) == {"id", "required_added_field"}
     assert _extract_studio_columns_from_projection(ts_sample) == {"id"}
-
