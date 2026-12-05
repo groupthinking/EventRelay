@@ -20,9 +20,12 @@
   padding: 0;
 }
 
-/* Fit to screen keeps the 16:9 ratio and never crops; the whole player stays in view. */
-.uvai-cards.template-studio-shell .studio-player-frame[data-fit='true'] {
+/* Fit to screen keeps the 16:9 ratio and never crops; the whole player stays in view.
+   Selector must beat later `.aspect-video { width: 100% }` rules (same cascade axis). */
+.uvai-cards.template-studio-shell [data-testid='studio-ide-video-pane'] .studio-player-frame.aspect-video[data-fit='true'] {
+  width: min(100%, calc((100dvh - 96px) * 16 / 9));
   inline-size: min(100%, calc((100dvh - 96px) * 16 / 9));
+  margin-inline: auto;
 }
 
 /* ---- Webflow `.cc_toc` numbered syllabus (Chapters) — all widths ---- */

@@ -81,7 +81,12 @@ describe('Site shell collapse (Paper §5)', () => {
     expect(shell).toContain('href="/pricing"');
     expect(shell).not.toContain('href="/#get-pro"');
     expect(workbench).toContain("setActivityMode('video')");
-    expect(workbenchCss).toContain(".studio-player-frame[data-fit='true']");
+    expect(workbenchCss).toContain(
+      "[data-testid='studio-ide-video-pane'] .studio-player-frame.aspect-video[data-fit='true']",
+    );
+    expect(workbenchCss).toMatch(
+      /\[data-fit='true'\][^{]*\{[^}]*width:\s*min\(100%,\s*calc\(\(100dvh - 96px\) \* 16 \/ 9\)\)/,
+    );
     expect(output).not.toContain('studio-ide-output-tablist');
     expect(output).not.toContain("label: 'Preview'");
     expect(output).not.toContain("label: 'Tasks & Tools'");
