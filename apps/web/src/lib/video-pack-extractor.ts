@@ -175,7 +175,9 @@ function untrustedChapterHints(metadata: YouTubeMetadata | null): string {
 }
 
 function shouldUseAgenticVideoExtract(durationSeconds: number | null): durationSeconds is number {
+  const enabled = process.env.EXTRACT_LONG_VIDEO_AGENTIC === '1';
   return (
+    enabled &&
     durationSeconds !== null &&
     durationSeconds >= VIDEO_PACK_CHUNKED_EXTRACT_MIN_DURATION_SECONDS
   );
@@ -955,6 +957,7 @@ export async function extractVideoPackSpec(
     fetchCaptions?: FetchCaptions;
     analyzeTranscriptChunk?: AnalyzeTranscriptChunk;
     clipProbe?: ClipProbe;
+    maxModelDispatches?: number;
   } = {},
 ): Promise<ExtractedVideoPackSpec> {
   const hasKey = deps.hasDirectGoogleKey ?? hasDirectGoogleKey;
@@ -976,7 +979,29 @@ export async function extractVideoPackSpec(
     );
   }
 
-  const runVideoInteraction = deps.runVideoInteraction ?? runShardVideoInteraction;
+  const maxModelDispatches = deps.maxModelDispatches;
+  if (
+    maxModelDispatches !== undefined &&
+    (!Number.isInteger(maxModelDispatches) || maxModelDispatches < 1)
+  ) {
+    throw new VideoPackExtractError('maxModelDispatches must be a positive integer');
+  }
+  const runVideoInteractionBase = deps.runVideoInteraction ?? runShardVideoInteraction;
+  const runVideoInteraction =
+    maxModelDispatches !== undefined
+      ? (() => {
+          let dispatchCount = 0;
+          return async (call: ShardVideoCall) => {
+            if (dispatchCount >= maxModelDispatches) {
+              throw new VideoPackExtractError(
+                `benchmark attempt limit reached at ${maxModelDispatches} dispatches`,
+              );
+            }
+            dispatchCount += 1;
+            return runVideoInteractionBase(call);
+          };
+        })()
+      : runVideoInteractionBase;
   const metadata = await fetchYouTubeMetadata(input.sourceUrl).catch(() => null);
   // Live Jev is off, no secret, a null decision, OR a stop decision all keep
   // today's deterministic manifest — stop is a skip, not an abort, so extract
