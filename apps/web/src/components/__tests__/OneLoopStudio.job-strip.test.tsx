@@ -46,7 +46,8 @@ describe('OneLoopStudio IDE status and transcript', () => {
 
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-status')).toBeTruthy();
-    expect(screen.queryByTestId('studio-activity-files')).toBeNull();
+    // Files stays on the hybrid-D rail even with an empty store (navigation chrome).
+    expect(screen.getByTestId('studio-activity-files')).toBeTruthy();
     expect(screen.getByTestId('studio-try-sample')).toBeTruthy();
   });
 

@@ -25,7 +25,7 @@
     "brace-expansion": "^5.1.2",
     "eslint": "^9.39.5",
     "jsdom": "^31.0.1",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "turbo": "^2.11.13",
     "typescript": "6.0.3",
     "undici": "^8.14.0",
@@ -35,7 +35,7 @@
     "typescript": "6.0.3",
     "react": "^19",
     "react-dom": "^19",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "nth-check": "^2.0.1",
     "postcss": "^8.5.18",
     "@workflow/world-local": {
@@ -84,19 +84,19 @@
     "@modelcontextprotocol/sdk": {
       "json-schema-typed": "9.0.0"
     },
-    "ws": "^8.23.0",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "ws": "^8.23.1"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "^4.0.158",
+    "@ai-sdk/gateway": "^4.0.160",
     "@google-cloud/text-to-speech": "^7.2.0",
     "@google/genai": "^3.6.1",
-    "@opentelemetry/core": "^3.1.1",
+    "@opentelemetry/core": "^3.1.2",
     "@types/node": "^26.6.11",
-    "ai": "^7.0.185",
-    "chrome-devtools-mcp": "^1.13.0",
+    "ai": "^7.0.187",
+    "chrome-devtools-mcp": "^1.15.0",
     "dotenv": "^18.0.10",
-    "openai": "^7.62.0",
+    "openai": "^7.68.0",
     "react": "^19",
     "react-dom": "^19",
     "tsx": "^4.23.15"

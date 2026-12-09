@@ -71,7 +71,7 @@ Show verified source timestamp, text, and confidence/source metadata when availa
 - Primitives: `apps/web/src/components/ui/`.
 - Shell: `apps/web/src/components/Nav.tsx` and landing navigation/footer.
 - Landing: `apps/web/src/app/page.tsx`, `components/home/HomePasteForm.tsx`, `styles/home-simple.css`.
-- Workspace: `apps/web/src/components/OneLoopStudio.tsx`, `components/studio/StudioIdeShell.tsx`, `StudioIdeOutput.tsx`, `StudioBoundTasks.tsx`, and `styles/studio-simple.css` (component/style paths relative to `apps/web/src/`).
+- Workspace: `apps/web/src/components/OneLoopStudio.tsx`, `components/studio/StudioIdeShell.tsx`, `StudioIdeOutput.tsx`, and `StudioBoundTasks.tsx` (component paths relative to `apps/web/src/`).
 - Source/context inventory: `.superdesign/init/` is historical; the implementation anchors above supersede its retired workspace references.
 
 ## Progressive disclosure

@@ -2,9 +2,14 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Download, Film, Play } from 'lucide-react';
+import { Download, Play } from 'lucide-react';
 import { parseTimestampToSeconds, extractYouTubeId } from '@/lib/timestamp';
-import { applyPackStackChecks, compileLinkedSop, type LinkedSop } from '@/lib/linked-sop';
+import {
+  applyPackStackChecks,
+  compileLinkedSop,
+  refreshLinkedSopCatalogEntities,
+  type LinkedSop,
+} from '@/lib/linked-sop';
 import {
   deployHoldReason,
   pickOfficialTemplate,
@@ -12,6 +17,11 @@ import {
   stackCheckStatusLabel,
   studioStackCheckView,
 } from '@/lib/official-templates';
+import {
+  addCapabilityPack,
+  compileCapabilityPackManifest,
+  templateSelectionFromManifest,
+} from '@/lib/capability-packs';
 import { clsx } from 'clsx';
 import Nav from '@/components/Nav';
 import { StudioAuthNavLink } from '@/components/StudioAuthNavLink';
@@ -133,12 +143,12 @@ export default function OneLoopStudio() {
   const [deployBusy, setDeployBusy] = useState(false);
   const [gateReceipt, setGateReceipt] = useState<StudioGateReceiptView | null>(null);
   const completedChecks: string[] = [];
+  const [forceAddedPackIds, setForceAddedPackIds] = useState<string[]>([]);
   const [preferDirectEmbed, setPreferDirectEmbed] = useState(false);
   const [samplePlayback, setSamplePlayback] = useState(false);
-  const [revealVideoNonce, setRevealVideoNonce] = useState(0);
   const [fitScreen, setFitScreen] = useState(false);
   const fitToggleRef = useRef<HTMLButtonElement>(null);
-  const [activityMode, setActivityMode] = useState<StudioActivityMode>('tools');
+  const [activityMode, setActivityMode] = useState<StudioActivityMode>('video');
   const [quoteSignal, setQuoteSignal] = useState<{ text: string; timestampSec?: number; nonce: number } | null>(null);
   const [outputSection, setOutputSection] = useState<OutputSection>('tasks');
   const [exportToast, setExportToast] = useState<{ tone: 'success' | 'error'; text: string } | null>(
@@ -162,32 +172,48 @@ export default function OneLoopStudio() {
   );
   const linkedSop: LinkedSop | null = useMemo(() => {
     const packTools = packFormation.tools;
-    if (selected?.insights?.linkedSop) {
-      return applyPackStackChecks(selected.insights.linkedSop, packTools);
-    }
-    if (!selected?.transcript && !(selected?.events?.length) && packTools.length === 0) return null;
     const insightActions = (selected?.insights?.actions || []).flatMap((action) => {
       if (typeof action === 'string') {
         return action.trim() ? [{ title: action.trim() }] : [];
       }
-      return action.title?.trim() ? [{ title: action.title, description: action.description, category: action.category }] : [];
+      return action.title?.trim()
+        ? [{ title: action.title, description: action.description, category: action.category }]
+        : [];
     });
-    return applyPackStackChecks(
-      compileLinkedSop({
-        transcript: selected?.transcript,
-        events: (selected?.events || []).map((event) => ({
-          timestamp: parseTimestampToSeconds(event.timestamp) ?? undefined,
-          label: event.title,
-          description: event.description,
-        })),
-        actions: insightActions,
-        topics: selected?.insights?.topics,
+    const evidence = {
+      transcript: selected?.transcript,
+      events: (selected?.events || []).map((event) => ({
+        timestamp: parseTimestampToSeconds(event.timestamp) ?? undefined,
+        label: event.title,
+        description: event.description,
+      })),
+      actions: insightActions,
+      topics: selected?.insights?.topics,
+    };
+    if (selected?.insights?.linkedSop) {
+      // Refresh catalog-derived entities for saved runs (new X/XDK entries, etc.)
+      // while preserving stored SOP steps.
+      return applyPackStackChecks(
+        refreshLinkedSopCatalogEntities(selected.insights.linkedSop, evidence),
         packTools,
-      }),
-      packTools,
-    );
+      );
+    }
+    if (!selected?.transcript && !(selected?.events?.length) && packTools.length === 0) return null;
+    return applyPackStackChecks(compileLinkedSop({ ...evidence, packTools }), packTools);
   }, [selected, packFormation.tools]);
   const stackChecks = packFormation.checks;
+  const capabilityPackManifest = useMemo(
+    () => compileCapabilityPackManifest(linkedSop, forceAddedPackIds),
+    [linkedSop, forceAddedPackIds],
+  );
+  const templateOptions = useMemo(
+    () => templateSelectionFromManifest(capabilityPackManifest),
+    [capabilityPackManifest],
+  );
+
+  useEffect(() => {
+    setForceAddedPackIds([]);
+  }, [selectedVideoId]);
 
   useEffect(() => {
     setUrl((current) => current || selected?.url || '');
@@ -208,8 +234,10 @@ export default function OneLoopStudio() {
     return () => window.clearTimeout(timer);
   }, [exportToast]);
 
-  const holdReason = deployHoldReason(linkedSop, completedChecks, 'anonymous');
-  const officialTemplate = pickOfficialTemplate(linkedSop);
+  const holdReason = deployHoldReason(linkedSop, completedChecks, 'anonymous', {
+    activatedHoldStacks: capabilityPackManifest.holdStacks,
+  });
+  const officialTemplate = pickOfficialTemplate(linkedSop, templateOptions);
   const stackCheckViews = stackChecks.map((item) => {
     const status = stackCheckStatus(item, completedChecks, 'anonymous');
     return {
@@ -546,9 +574,10 @@ export default function OneLoopStudio() {
       ? shellPack?.keyframes?.find((frame) => frame.image_path)
       : undefined;
   // Any seek, including to the start, reveals the player so the cached cover cannot hide it.
+  // On mobile the Source pane is activity-driven; switch to video so the seek is visible.
   const seekActive = (seconds: number) => {
     setSamplePlayback(true);
-    setRevealVideoNonce((n) => n + 1);
+    setActivityMode('video');
     seekTo(seconds);
   };
   const exportPkg = async () => {
@@ -584,6 +613,7 @@ export default function OneLoopStudio() {
         actions,
         projectScaffold: selected?.insights?.project_scaffold,
         linkedSop: linkedSop || undefined,
+        templateOptions,
         videoPack: selected?.videoPack
           ? {
               videoId: selected.videoPack.videoId,
@@ -836,8 +866,7 @@ export default function OneLoopStudio() {
           </select>
         </div>
       ) : null}
-      {selected?.videoPack && (
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Pack actions">
+      <div className="flex items-center gap-1.5 sm:border-l sm:border-[var(--uvai-border-strong)] sm:pl-2" role="toolbar" aria-label="Pack actions">
         <button
           type="button"
           onClick={() => void exportPkg()}
@@ -852,8 +881,6 @@ export default function OneLoopStudio() {
           <Download className="h-4 w-4" aria-hidden />
           Export
         </button>
-        <details className="text-xs text-[var(--uvai-ink-soft)]">
-          <summary className="cursor-pointer content-center">Build options</summary>
         <button
           type="button"
           data-testid="studio-deploy-button"
@@ -865,10 +892,7 @@ export default function OneLoopStudio() {
         >
           {deployBusy ? 'Checking preflight…' : studioDeployButtonLabel(false)}
         </button>
-        <p className="max-w-sm py-2">{holdReason || studioDeployEnabledHint(false)}</p>
-        </details>
       </div>
-      )}
       <p className="w-full min-w-0 font-mono text-[11px] leading-snug text-[var(--uvai-ink-faint)]" role="status" data-testid="studio-ide-status">
         {statusText}
       </p>
@@ -1130,6 +1154,12 @@ export default function OneLoopStudio() {
       video={selected}
       eventsEmptyMessage={eventsEmptyMessage}
       stackChecks={stackCheckViews}
+      activatedPacks={capabilityPackManifest.activated}
+      availablePacks={capabilityPackManifest.available}
+      generatorFamily={capabilityPackManifest.generatorFamily}
+      onAddPack={(packId) => {
+        setForceAddedPackIds((prev) => addCapabilityPack(prev, packId));
+      }}
       previewVideoId={selected?.videoPack?.videoId ?? videoId ?? null}
       transcriptEta={transcriptWorking ? studioTranscriptEtaLabel(elapsed) : null}
       showTranscriptRetry={showTranscriptRetry}
@@ -1162,21 +1192,11 @@ export default function OneLoopStudio() {
 
   return (
     <div className="template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]">
-      <Nav rightSlot={<StudioAuthNavLink />} />
+      <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
 
       <StudioIdeShell
         activityMode={activityMode}
         onActivityChange={handleActivityChange}
-        revealVideoNonce={revealVideoNonce}
-        hasSource={Boolean(selected) || transcriptWorking}
-        hasPack={Boolean(selected?.videoPack) && !transcriptWorking}
-        hasResults={hasPayload || hasTaskEvidence || selected?.status === 'failed' || (!transcriptWorking && Boolean(selected))}
-        activeSection={outputSection}
-        emptyPane={<>
-          <Film size={32} className="studio-start-icon" aria-hidden="true" />
-          <h1>What do you want to put into practice?</h1>
-          <p>Start with a YouTube link. Get tasks you can check against the source.</p>
-        </>}
         toolbar={toolbarNode}
         videoPane={videoPaneNode}
         chatPane={chatNode}

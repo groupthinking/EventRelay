@@ -3,6 +3,7 @@ import {
   applyPackStackChecks,
   compileLinkedSop,
   OFFICIAL_CATALOG,
+  refreshLinkedSopCatalogEntities,
   renderDeployMarkdown,
   stackChecksFromPackTools,
   type LinkedSop,
@@ -170,6 +171,11 @@ describe('stackChecksFromPackTools', () => {
     expect(OFFICIAL_CATALOG.find((e) => e.name === 'Google AI Studio')?.stack).toBe('gemini');
     expect(OFFICIAL_CATALOG.find((e) => e.name === 'Gemini')?.stack).toBe('gemini');
     expect(OFFICIAL_CATALOG.find((e) => e.name === 'Grok')?.stack).toBe('grok');
+    expect(OFFICIAL_CATALOG.find((e) => e.name === 'X')?.stack).toBe('x');
+    expect(OFFICIAL_CATALOG.find((e) => e.name === 'XDK')?.stack).toBe('x');
+    expect(OFFICIAL_CATALOG.find((e) => e.name === 'XDK')?.officialUrl).toContain(
+      'github.com/xdevplatform/xdk',
+    );
 
     const checks = stackChecksFromPackTools([
       { name: 'Webflow MCP' },
@@ -197,6 +203,33 @@ describe('stackChecksFromPackTools', () => {
       'https://console.groq.com/docs',
       'https://docs.x.ai',
     ]);
+  });
+});
+
+describe('refreshLinkedSopCatalogEntities', () => {
+  it('merges newly catalogued entities from stored transcript while keeping SOP steps', () => {
+    const stale: LinkedSop = {
+      entities: [],
+      steps: [
+        {
+          id: 'sop_1',
+          order: 1,
+          title: 'Ship the bot',
+          description: 'Keep the saved step.',
+          timestamp: 8,
+          entityNames: [],
+        },
+      ],
+      checklist: [],
+    };
+    const refreshed = refreshLinkedSopCatalogEntities(stale, {
+      transcript: 'Post with the X API using XDK.',
+      segments: [{ start: 8, duration: 3, text: 'Post with the X API using XDK.' }],
+    });
+    expect(refreshed.steps).toEqual(stale.steps);
+    expect(refreshed.entities.map((entity) => entity.name)).toEqual(
+      expect.arrayContaining(['X', 'XDK']),
+    );
   });
 });
 
