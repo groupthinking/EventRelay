@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Add a read-only, timestamped summary to the existing Studio summary task card. Preview saved chapter notes and seek the existing player without starting a run. Cached acceptance source: `auJzb1D-fag`.
+
 - Restore hybrid-D `StudioIdeShell` on `/studio` (VIDEO·AGENTS·TOOLS·FILES·CANVAS·CODE activity rail + Stage). #2944’s source-to-tasks shell regressed the standing studio charter; marketing `/` stays HomePasteForm. Related: #2958.
 - Bound the PR iteration loop's workflow-run scan to the last seven days. Related: #2751.
 - Video Pack lookups now report noncanonical durable source identities as conflicts; pack POSTs return 409 without metering or replacing the stored row. Related: #2379.

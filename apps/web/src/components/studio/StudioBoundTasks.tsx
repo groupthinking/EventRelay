@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { Video } from '@/store/dashboard-types';
 import { hashReviewContent, inspectGroundedSpec, type ReviewInspection } from '@/lib/grounded-build-spec';
 import { projectStudioBoundTasks, type StudioBoundTask } from '@/lib/studio-bound-tasks';
 
 type Pack = NonNullable<Video['videoPack']>['pack'];
+type Chapter = NonNullable<Pack['chapters']>[number];
+const SUMMARY_TASK_TITLE = 'detailed video summary generation';
+const CITATION_CLASS = 'font-mono text-xs text-[var(--uvai-accent-ink)] underline underline-offset-4 hover:text-[var(--uvai-ink)] focus-visible:outline-2 focus-visible:outline-offset-2';
 
 function timestamp(seconds: number): string {
   const whole = Math.floor(seconds);
@@ -16,13 +19,17 @@ function timestamp(seconds: number): string {
 }
 
 /** A source-bound planning view. No action or check is executed by this panel. */
-export default function StudioBoundTasks({ pack }: { pack?: Pack }) {
+export default function StudioBoundTasks({ pack, onSeek }: { pack?: Pack; onSeek?: (seconds: number) => void }) {
   const inspection = useMemo<ReviewInspection>(() => (
     pack ? inspectGroundedSpec(pack) : { status: 'unavailable', issues: [] }
   ), [pack]);
   const view = useMemo(() => projectStudioBoundTasks(inspection), [inspection]);
   const [digest, setDigest] = useState<{ inspection: ReviewInspection; status: 'valid' | 'mismatch' | 'unavailable' } | null>(null);
   const [exportError, setExportError] = useState('');
+  const summaryChapters = useMemo(() => (pack?.chapters ?? []).filter((chapter) =>
+    Number.isFinite(chapter.start) && Number.isFinite(chapter.end) && chapter.start >= 0 &&
+    chapter.end >= chapter.start && chapter.topic.trim() && chapter.key_points.some((point) => point.trim()),
+  ), [pack]);
 
   useEffect(() => {
     if (inspection.status !== 'available') return;
@@ -146,14 +153,24 @@ export default function StudioBoundTasks({ pack }: { pack?: Pack }) {
       )}
       {view.tasks.length === 0 ? <p className="uvai-card text-sm text-[var(--uvai-ink-soft)]">This specification contains no tasks.</p> : (
         <ol className="grid grid-cols-1 gap-4 lg:grid-cols-2" aria-label="Source-linked tasks">
-          {view.tasks.map((task, index) => <TaskRow key={task.id} task={task} index={index} />)}
+          {view.tasks.map((task, index) => {
+            const canTrySummary = task.title.trim().toLowerCase() === SUMMARY_TASK_TITLE &&
+              task.citations.length > 0 && summaryChapters.length > 0;
+            return <TaskRow key={task.id} task={task} index={index}
+              summary={canTrySummary ? summaryChapters : undefined} onSeek={canTrySummary ? onSeek : undefined} />;
+          })}
         </ol>
       )}
     </section>
   );
 }
 
-function TaskRow({ task, index }: { task: StudioBoundTask; index: number }) {
+function TaskRow({ task, index, summary, onSeek }: {
+  task: StudioBoundTask;
+  index: number;
+  summary?: Chapter[];
+  onSeek?: (seconds: number) => void;
+}) {
   return (
     <li className="uvai-card !p-0 overflow-hidden" data-testid="studio-bound-task">
       <div className="border-b border-[var(--uvai-border)] p-4">
@@ -165,16 +182,16 @@ function TaskRow({ task, index }: { task: StudioBoundTask; index: number }) {
         {task.detail && <p className="mt-2 text-xs leading-relaxed text-[var(--uvai-ink-soft)]">{task.detail}</p>}
       </div>
       <div className="space-y-4 p-4">
+        {summary && task.citations[0] && <SummaryPreview chapters={summary} sourceUrl={task.citations[0].sourceUrl} onSeek={onSeek} />}
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--uvai-ink-faint)]">Source</p>
           {task.citations.length === 0 ? <p className="mt-2 text-xs text-[var(--uvai-warn-ink)]">No direct source citation. This task needs review.</p> : (
             <ul className="mt-2 space-y-3">
               {task.citations.map((citation, index) => (
                 <li key={`${citation.kind}-${citation.index}-${index}`}>
-                  <a href={citation.sourceUrl} target="_blank" rel="noopener noreferrer"
-                    className="font-mono text-xs text-[var(--uvai-accent-ink)] underline underline-offset-4 hover:text-[var(--uvai-ink)] focus-visible:outline-2 focus-visible:outline-offset-2">
-                    {timestamp(citation.startSeconds)}–{timestamp(citation.endSeconds)} · {citation.kind === 'transcript' ? 'Spoken source' : 'Visual observation'} ↗
-                  </a>
+                  <TimestampCitation seconds={citation.startSeconds} href={citation.sourceUrl} onSeek={onSeek}>
+                    {timestamp(citation.startSeconds)}–{timestamp(citation.endSeconds)} · {citation.kind === 'transcript' ? 'Spoken source' : 'Visual observation'}
+                  </TimestampCitation>
                   <blockquote className="mt-2 border-l-2 border-[var(--uvai-border-strong)] pl-3 text-xs leading-relaxed text-[var(--uvai-ink-soft)]">{citation.quote}</blockquote>
                 </li>
               ))}
@@ -201,5 +218,61 @@ function TaskRow({ task, index }: { task: StudioBoundTask; index: number }) {
         <p className="border-t border-[var(--uvai-border)] pt-3 text-[11px] leading-relaxed text-[var(--uvai-ink-faint)]">Action: not run · Output: not generated · Independent check: unverified</p>
       </div>
     </li>
+  );
+}
+
+function TimestampCitation({ seconds, href, onSeek, children }: {
+  seconds: number;
+  href: string;
+  onSeek?: (seconds: number) => void;
+  children: React.ReactNode;
+}) {
+  return onSeek ? (
+    <button type="button" className={`${CITATION_CLASS} min-h-6 text-left`} onClick={() => onSeek(seconds)}>
+      {children}<span className="sr-only"> · Seek video</span>
+    </button>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={CITATION_CLASS}>{children} ↗</a>
+  );
+}
+
+function SummaryPreview({ chapters, sourceUrl, onSeek }: {
+  chapters: Chapter[];
+  sourceUrl: string;
+  onSeek?: (seconds: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <div className="space-y-3">
+      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
+        className="uvai-btn uvai-btn-secondary !px-3 !py-2 !text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--uvai-accent)]">
+        {open ? 'Hide summary' : 'Try summary'}
+      </button>
+      <section id={panelId} hidden={!open} aria-label="Read-only video summary">
+        {open && (
+          <div className="space-y-3 rounded-md border border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] p-3">
+            <h4 className="text-sm font-semibold text-[var(--uvai-ink)]">Read-only video summary</h4>
+            <p className="text-xs text-[var(--uvai-ink-soft)]">Saved chapter notes from this Video Pack. No task was run.</p>
+            <ol className="space-y-3">
+              {chapters.map((chapter, index) => {
+                const href = new URL(sourceUrl);
+                href.searchParams.set('t', `${Math.floor(chapter.start)}s`);
+                return (
+                  <li key={`${chapter.start}-${index}`} className="text-xs leading-relaxed text-[var(--uvai-ink-soft)]">
+                    <TimestampCitation seconds={chapter.start} href={href.href} onSeek={onSeek}>
+                      {timestamp(chapter.start)} · {chapter.topic}
+                    </TimestampCitation>
+                    <ul className="list-disc pl-4">
+                      {chapter.key_points.map((point, pointIndex) => point.trim() && <li key={pointIndex}>{point}</li>)}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

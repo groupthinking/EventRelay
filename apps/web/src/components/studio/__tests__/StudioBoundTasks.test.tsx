@@ -5,7 +5,7 @@ import { Blob as NodeBlob } from 'node:buffer';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioBoundTasks from '@/components/studio/StudioBoundTasks';
-import { reviewPackFixture } from '@/test/grounded-spec-fixture';
+import { browserSpecFixture, reviewPackFixture } from '@/test/grounded-spec-fixture';
 
 beforeEach(() => {
   vi.stubGlobal('React', React);
@@ -24,6 +24,15 @@ async function exportButton() {
   return button;
 }
 
+function summaryPackFixture() {
+  const raw = browserSpecFixture();
+  raw.grounded_spec.requirements[0]!.title = 'Detailed Video Summary Generation';
+  return { ...reviewPackFixture(raw), chapters: [
+    { start: 0, end: 4, topic: 'Introduction', key_points: ['An overview of the source.'] },
+    { start: 4, end: 8, topic: 'Walkthrough', key_points: ['Select a task to mark it complete.'] },
+  ] };
+}
+
 describe('source-bound tasks (synthetic contract fixtures, not video evidence)', () => {
   it('binds a requirement to its source and proposed check without claiming execution', async () => {
     render(<StudioBoundTasks pack={reviewPackFixture()} />);
@@ -40,6 +49,48 @@ describe('source-bound tasks (synthetic contract fixtures, not video evidence)',
     expect(screen.getByText('The task is visibly checked.')).toBeTruthy();
     expect(screen.getAllByText(/not run/i).length).toBeGreaterThan(0);
     await exportButton();
+  });
+
+  it('opens a read-only summary and seeks the existing player without a request', async () => {
+    const onSeek = vi.fn();
+    const network = vi.fn();
+    vi.stubGlobal('fetch', network);
+    render(<StudioBoundTasks pack={summaryPackFixture()} onSeek={onSeek} />);
+
+    const trigger = await screen.findByRole('button', { name: 'Try summary' });
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('region', { name: 'Read-only video summary' })).toBeNull();
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('region', { name: 'Read-only video summary' }).id).toBe(trigger.getAttribute('aria-controls'));
+    expect(screen.getByText('An overview of the source.')).toBeTruthy();
+    expect(screen.getByText(/output: not generated/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /0:00.*Introduction.*Seek video/ }));
+    fireEvent.click(screen.getByRole('button', { name: /0:04.*Walkthrough.*Seek video/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Spoken source.*Seek video/ }));
+    expect(onSeek.mock.calls).toEqual([[0], [4], [4]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide summary' }));
+    expect(screen.queryByRole('region', { name: 'Read-only video summary' })).toBeNull();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it('keeps a timestamped source link when no matching embedded player can seek', async () => {
+    render(<StudioBoundTasks pack={summaryPackFixture()} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try summary' }));
+    expect(screen.getByRole('link', { name: /0:04.*Walkthrough/ }).getAttribute('href'))
+      .toBe('https://www.youtube.com/watch?v=auJzb1D-fag&t=4s');
+  });
+
+  it('does not expose the summary for an invalid digest or unrelated task', async () => {
+    const fixture = summaryPackFixture();
+    if (fixture.grounded_spec?.status !== 'available') throw new Error('Missing fixture spec');
+    fixture.grounded_spec.spec.requirements[0]!.detail = 'Changed after hashing.';
+    const view = render(<StudioBoundTasks pack={fixture} />);
+    await screen.findByText(/content digest does not match/i);
+    expect(screen.queryByRole('button', { name: 'Try summary' })).toBeNull();
+    view.rerender(<StudioBoundTasks pack={{ ...reviewPackFixture(), chapters: fixture.chapters }} />);
+    await exportButton();
+    expect(screen.queryByRole('button', { name: 'Try summary' })).toBeNull();
   });
 
   it.each(['legacy', 'invalid', 'source-unavailable', 'wrong-source'] as const)(

@@ -575,9 +575,9 @@ export default function OneLoopStudio() {
       : undefined;
   // Any seek, including to the start, reveals the player so the cached cover cannot hide it.
   // On mobile the Source pane is activity-driven; switch to video so the seek is visible.
-  const seekActive = (seconds: number) => {
+  const seekActive = (seconds: number, showSource = true) => {
     setSamplePlayback(true);
-    setActivityMode('video');
+    if (showSource) setActivityMode('video');
     seekTo(seconds);
   };
   const exportPkg = async () => {
@@ -1166,6 +1166,8 @@ export default function OneLoopStudio() {
       onRetryTranscript={() => void runAnalysis(url || selected?.url || '')}
       activeSection={outputSection}
       onSeek={canSeekActiveVideo ? seekActive : undefined}
+      onBoundTaskSeek={canSeekActiveVideo ? (seconds) =>
+        seekActive(seconds, window.matchMedia('(max-width: 679px)').matches) : undefined}
       onQuoteToChat={selected?.videoPack && !transcriptWorking ? (text, timestampSec) => {
         setQuoteSignal((prev) => ({ text, timestampSec, nonce: (prev?.nonce ?? 0) + 1 }));
         setActivityMode('agents');
