@@ -25,13 +25,17 @@ def checkout_state(root):
 
     head = git(root, "rev-parse", "HEAD").strip()
     branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").strip()
-    for index_args in (("--cached", "HEAD"), ()):
-        add(git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", *index_args))
-    untracked = git(root, "ls-files", "--others", "--exclude-standard", "-z")
-    for name in sorted(filter(None, untracked.split(b"\0"))):
+    add(git(root, "ls-files", "--stage", "-z"))
+    # Read raw working-tree bytes so index hints and clean filters cannot hide edits.
+    paths = git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+    for name in sorted(set(paths.split(b"\0")) - {b""}):
         path = root / os.fsdecode(name)
-        mode = path.lstat().st_mode
         add(name)
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
+            add(b"missing")
+            continue
         add(str(mode).encode())
         if stat.S_ISLNK(mode):
             add(os.fsencode(os.readlink(path)))
@@ -39,11 +43,11 @@ def checkout_state(root):
             with path.open("rb") as source:
                 add(hashlib.file_digest(source, "sha256").digest())
         else:
-            raise ValueError(f"Unsupported untracked path: {path.relative_to(root)}")
+            raise ValueError(f"Unsupported path: {path.relative_to(root)}")
     return {
         "head": head.decode(),
         "branch": os.fsdecode(branch),
-        "diff": digest.hexdigest(),
+        "files": digest.hexdigest(),
     }
 
 
@@ -64,8 +68,17 @@ def load_checks(manifest):
     return checks
 
 
+def manifest_digest(checks):
+    return hashlib.sha256(json.dumps(checks).encode()).hexdigest()
+
+
 def verify(root, manifest, receipt, run):
     checks = load_checks(manifest)
+    required = manifest_digest(checks)
+    environment = sorted(os.environb.items())
+    environment_digest = hashlib.sha256(
+        b"\0".join(name + b"=" + value for name, value in environment)
+    ).hexdigest()
     if run:
         receipt.unlink(missing_ok=True)
         results = {}
@@ -82,24 +95,40 @@ def verify(root, manifest, receipt, run):
                 "exit_code": exit_code,
                 "checkout": before if before == checkout_state(root) else None,
             }
-        pending = receipt.with_suffix(".tmp")
-        pending.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
-        pending.replace(receipt)
-        if checks != load_checks(manifest):
-            receipt.unlink()
+        if required != manifest_digest(load_checks(manifest)):
             raise ValueError("The manifest changed while checks were running.")
+        evidence = {
+            "manifest": required,
+            "environment": environment_digest,
+            "results": results,
+        }
+        pending = receipt.with_suffix(".tmp")
+        pending.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+        pending.replace(receipt)
     else:
-        results = (
+        evidence = (
             json.loads(receipt.read_text(encoding="utf-8")) if receipt.exists() else {}
         )
+        results = evidence.get("results", {})
+
+    context_matches = (
+        evidence.get("manifest") == required
+        and evidence.get("environment") == environment_digest
+    )
 
     current = checkout_state(root)
+    if required != manifest_digest(load_checks(manifest)):
+        raise ValueError("The manifest changed while verifying evidence.")
     complete = True
     for name, command in checks.items():
         result = results.get(name)
         if result is None:
             status = "MISSING"
-        elif result["checkout"] != current or result["command"] != command:
+        elif (
+            not context_matches
+            or result["checkout"] != current
+            or result["command"] != command
+        ):
             status = "STALE"
         elif type(result["exit_code"]) is not int or result["exit_code"] != 0:
             status = "FAIL"
