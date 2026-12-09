@@ -1,5 +1,5 @@
 import { canonicalYouTubeSource, resolveYouTubeSourceId } from '@/lib/video-source-identity';
-import { resolveUpstashRedisCredentials } from '@/lib/billing/redis-credentials';
+import { isIsolatedVideoPreviewConfigured, resolveUpstashRedisCredentials } from '@/lib/billing/redis-credentials';
 import { reasonEnvelope, type ReasonEnvelope } from '@/lib/api-reason-envelope';
 import type { VideoPackV0Json } from '@/lib/video-pack';
 
@@ -144,8 +144,11 @@ const memoryStore = new Map<string, VideoPackRecord>();
 let redisPromise: Promise<VideoPackRedisClient | null> | null = null;
 
 export function assertDurableVideoPackStorageConfigured(): void {
-  if (process.env.NODE_ENV !== 'production') return;
+  if (process.env.NODE_ENV !== 'production' && !isIsolatedVideoPreviewConfigured()) return;
   if (resolveUpstashRedisCredentials()) return;
+  if (isIsolatedVideoPreviewConfigured()) {
+    throw new Error('Isolated preview Video Pack storage is not configured or matches shared storage.');
+  }
   throw new Error(
     'Durable video pack storage is not configured in production. Set UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (or KV_REST_API_URL + KV_REST_API_TOKEN).',
   );

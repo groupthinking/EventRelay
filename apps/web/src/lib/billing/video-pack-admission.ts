@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolveTrustedBillingEmail } from '@/lib/billing/billing-context';
 import { isProSubscriber } from '@/lib/billing/entitlement-store';
-import { resolveUpstashRedisCredentials } from '@/lib/billing/redis-credentials';
+import { isIsolatedVideoPreviewConfigured, resolveUpstashRedisCredentials } from '@/lib/billing/redis-credentials';
 import { getVideoPackRedisForServer } from '@/lib/video-pack-store';
 
 /**
@@ -152,7 +152,7 @@ async function reserve(
     }
     return 'unavailable';
   }
-  if (process.env.NODE_ENV === 'production' || resolveUpstashRedisCredentials()) {
+  if (process.env.NODE_ENV === 'production' || isIsolatedVideoPreviewConfigured() || resolveUpstashRedisCredentials()) {
     // Production (or a configured-but-unreachable store) must not fall back to
     // per-instance memory: that would multiply the cap by instance count.
     return 'unavailable';

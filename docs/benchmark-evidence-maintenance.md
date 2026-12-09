@@ -19,3 +19,7 @@ npm --workspace=apps/web test -- src/lib/__tests__/google-genai-video-transport.
 ```
 
 The transport test counts HTTP POSTs at a loopback listener using the installed SDK, a dummy key, and synthetic responses. Invalid input must send zero requests; success, permanent and transient errors, redirects, and continuation-required responses must send one. Record the commit, exact SDK and command, test counts and timestamp. This is not a dollar ceiling, a test of other providers or routes, or a receipt for live extraction.
+
+### One private Studio preview
+
+Use the dedicated `chirp/uvai-preview-one-video` branch (a Vercel Preview) and its isolated Upstash integration. Set `UVAI_PREVIEW_SINGLE_VIDEO_ID` only for that preview branch. Its server runtime must receive `UVAI_PREVIEW_KV_REST_API_URL` and `UVAI_PREVIEW_KV_REST_API_TOKEN`; do not reveal their values. There is no fallback to the regular Redis credentials on this branch, including before the video is selected. Production keeps its existing storage and admission behavior. The first valid workflow attempt consumes the durable slot before model I/O; a replay or another Studio POST must not open the slot again. Verify separate storage, one authorized funded provider, and a fresh source before running. Local tests do not authorize a paid extraction or attest that one succeeded.

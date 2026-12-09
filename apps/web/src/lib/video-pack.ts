@@ -5,6 +5,7 @@ import { canonicalReviewContent, invalidGroundedSpec, parseGroundedSpec, sourceF
 import { start } from 'workflow/api';
 import { NextResponse } from 'next/server';
 import { resolveVideoUrl } from '@/lib/video-url-request';
+import { isIsolatedVideoPreviewConfigured } from '@/lib/billing/redis-credentials';
 import { withWorldVercelFetch } from '@/lib/world-vercel-fetch';
 import { videoPackExtractionWorkflow } from '@/workflows/video-pack-extraction';
 import {
@@ -23,6 +24,7 @@ import {
   assertDurableVideoPackStorageConfigured,
   claimPackProcessing,
   getPackRecordWithMeta,
+  getVideoPackRedisForServer,
   isProcessingStale,
   putPackRecord,
   VideoPackIdentityConflictError,
@@ -397,12 +399,51 @@ function resolveIdentityFromFields(
   return { identity };
 }
 
+class PreviewVideoBudgetError extends Error {
+  constructor(message: string, readonly status: 403 | 503) {
+    super(message);
+  }
+}
+
+const PREVIEW_ATTEMPT_USED = 'This preview has already used its one video attempt.';
+
+/** Off by default and never enabled in production, even if the setting leaks there. */
+function previewVideoBudgetKey(videoId: string): string | null {
+  if (!isIsolatedVideoPreviewConfigured()) return null;
+  const selected = process.env.UVAI_PREVIEW_SINGLE_VIDEO_ID ?? '';
+  const deployment = process.env.VERCEL_URL;
+  if (!/^[A-Za-z0-9_-]{11}$/.test(selected) ||
+      !deployment || !/^[a-z0-9-]+\.vercel\.app$/i.test(deployment)) {
+    throw new PreviewVideoBudgetError('Preview video budget is misconfigured.', 503);
+  }
+  if (selected !== videoId) {
+    throw new PreviewVideoBudgetError('Only the selected video is enabled for this preview test.', 403);
+  }
+  return `uvai:video-pack:preview-attempt:v1:${deployment}:${videoId}`;
+}
+
+async function requirePreviewBudgetStore() {
+  const redis = await getVideoPackRedisForServer();
+  if (!redis) throw new PreviewVideoBudgetError('Preview video budget store is unavailable.', 503);
+  return redis;
+}
+
 export async function persistVideoPackExtraction(identity: VideoPackV0Json): Promise<{ state: 'ready' | 'error' }> {
   try {
-    const spec = await extractVideoPackSpec({
-      sourceUrl: identity.source_url,
-      videoId: identity.video_id,
-    });
+    const previewBudget = previewVideoBudgetKey(identity.video_id);
+    if (previewBudget) {
+      // Persist before calling the provider: a replay cannot reclaim the slot.
+      const reservation = await (await requirePreviewBudgetStore()).set(previewBudget, 'spent', { nx: true });
+      // Preserve any visible record from the first attempt, including a ready pack.
+      if (reservation === null) return { state: 'error' };
+      if (reservation !== 'OK') {
+        throw new PreviewVideoBudgetError('Preview attempt was not durably reserved.', 503);
+      }
+    }
+    const input = { sourceUrl: identity.source_url, videoId: identity.video_id };
+    const spec = previewBudget
+      ? await extractVideoPackSpec(input, { maxModelDispatches: 1 })
+      : await extractVideoPackSpec(input);
     const pack = await hydrateKeyframeImages(applyExtractedSpec(identity, spec));
     if (isIdentityOnlyPack(pack)) {
       await putPackRecord({
@@ -417,6 +458,8 @@ export async function persistVideoPackExtraction(identity: VideoPackV0Json): Pro
       return { state: 'error' };
     }
     await putPackRecord({ state: 'ready', pack });
+    // Indexing can make a separate paid embeddings request.
+    if (previewBudget) return { state: 'ready' };
     // Ancillary: index the ready pack for cross-video search. Honest skip
     // when search is unconfigured; never fails the pack run.
     try {
@@ -540,6 +583,13 @@ async function handleIdentityPackPostInner(request: Request): Promise<Response> 
   }
   const { identity } = resolved;
   const sourceHash = identity.provenance.source_hash;
+  let previewBudget: string | null;
+  try {
+    previewBudget = previewVideoBudgetKey(identity.video_id);
+  } catch (error) {
+    if (!(error instanceof PreviewVideoBudgetError)) throw error;
+    return NextResponse.json({ status: 'error', error: error.message }, { status: error.status });
+  }
 
   const existingLookup = await getPackRecordWithMeta(sourceHash);
   if (existingLookup.outcome === 'identity_conflict') {
@@ -573,6 +623,17 @@ async function handleIdentityPackPostInner(request: Request): Promise<Response> 
   }
   if (existing?.state === 'error') {
     // A new POST retries after a visible failure; GET keeps serving the error.
+  }
+
+  if (previewBudget) {
+    try {
+      if (await (await requirePreviewBudgetStore()).get(previewBudget) !== null) {
+        return NextResponse.json({ status: 'error', error: PREVIEW_ATTEMPT_USED }, { status: 409 });
+      }
+    } catch (error) {
+      console.error('[video-pack] preview budget lookup failed:', error);
+      return NextResponse.json({ status: 'error', error: 'Preview video budget is unavailable.' }, { status: 503 });
+    }
   }
 
   // #2214: admission before any claim or paid work. Cache hits above stay free.
