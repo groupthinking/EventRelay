@@ -37,6 +37,8 @@ export type StudioIdeOutputProps = {
   /** Section selected by the result tabs or Advanced controls. */
   activeSection?: OutputSection;
   onSeek?: (seconds: number) => void;
+  /** Summary citations can keep the task visible beside the source. */
+  onBoundTaskSeek?: (seconds: number) => void;
   /** Quote a transcript line into the chat composer (Quote-to-Chat). */
   onQuoteToChat?: (text: string, timestampSec?: number) => void;
   /** Remaining-time copy while a transcript fetch is still running. */
@@ -58,6 +60,7 @@ export default function StudioIdeOutput({
   previewVideoId,
   activeSection,
   onSeek,
+  onBoundTaskSeek,
   onQuoteToChat,
   transcriptEta = null,
   showTranscriptRetry = false,
@@ -351,7 +354,7 @@ export default function StudioIdeOutput({
 
         {active === 'tasks' && (
           <div data-testid="studio-ide-output-tasks" className="flex flex-col gap-4">
-            {showBoundTasks ? <StudioBoundTasks key={video?.id ?? 'empty'} pack={pack} /> : null}
+            {showBoundTasks ? <StudioBoundTasks key={video?.id ?? 'empty'} pack={pack} onSeek={onBoundTaskSeek} /> : null}
 
             {actionItems.length > 0 && (
               <section aria-label="Next actions" data-testid="studio-ide-output-actions" className="flex flex-col gap-3">
