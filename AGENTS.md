@@ -95,6 +95,8 @@ uvai.io distribution-ready **and** 50 distinct videos with real Video Packs. The
 ## Repo conventions
 
 - Verify before submit. If a feature has no test, add one.
+- Map each required outcome to a check in a task-specific JSON manifest (check name → command argument array, e.g. `{"web type check":["npm","run","type-check","--workspace=apps/web"]}`). Use existing test, build, or type-check commands for the affected scope.
+- Run `python3 scripts/testing/verify_completion.py run MANIFEST.json`, then use `check MANIFEST.json` with the same script before reporting `COMPLETE`. Keep the manifest at the same path. Missing, failed, or stale checks block completion. Rerun after editing the checkout or changing a command. Evidence is stored locally per Git worktree. Git-ignored files are outside the fingerprint.
 - Conventional Commits, imperative mood, subject &lt; 72 chars (`feat:`, `fix:`, `docs:`, …).
 - Test fixtures: use `auJzb1D-fag`. Do **not** use `dQw4w9WgXcQ`.
 - No secrets in git. No mock/hardcoded data from production AI paths.
