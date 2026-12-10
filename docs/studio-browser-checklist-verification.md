@@ -9,4 +9,5 @@ Intent: run one reviewed, video-derived checklist directly inside Studio. ZIP ex
 5. On Vercel preview, repeat with the saved DevDay result, check real playback, and record the preview URL, commit, time and outcome. After an authorized release, repeat on production with a fresh real link before saying video-to-app works.
 6. Keep the checklist link, ZIP and live-build claims separate. A page load or green CI is not acceptance. Do not buy credits or run an unnecessary duplicate for steps 1–4.
 
+Before publishing a change, run the entire web lint, TypeScript, and web test checks; focused interaction tests alone do not check React Compiler lint.
 Local repeatable verification: start Studio on loopback and run `STUDIO_URL=http://127.0.0.1:3789/studio CHROMIUM=/path/to/chromium node apps/web/scripts/studio-browser-checklist-smoke.mjs`. It blocks external networking and verifies the YouTube iframe handoff, not real YouTube playback.

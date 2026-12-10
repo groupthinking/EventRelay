@@ -171,11 +171,11 @@ export default function OneLoopStudio() {
   const videos = useDashboardStore((s) => s.videos);
   const selected = videos.find((v) => v.id === selectedVideoId);
   const currentPack = selected?.videoPack?.pack;
-  const checklistSteps = useMemo(() => currentPack ? sopStepsFromPack({
+  const checklistSteps = currentPack ? sopStepsFromPack({
     requirements: currentPack.requirements,
     chapters: chaptersFromPack(currentPack.chapters),
     visualEvents: visualEventsFromPack(currentPack),
-  }) : [], [currentPack]);
+  }) : [];
   const checklistSourceKey = selected?.videoPack ? JSON.stringify([selected.videoPack.videoId, selected.videoPack.sourceHash, checklistSteps.map((step) => [step.id, step.title, step.timestamp])]) : null;
   const canPlanChecklist = Boolean(currentPack && checklistSteps.length > 0 && selected?.status === 'complete');
   const checklistApproved = Boolean(

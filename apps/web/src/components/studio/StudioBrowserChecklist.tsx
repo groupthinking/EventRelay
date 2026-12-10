@@ -13,11 +13,13 @@ export default function StudioBrowserChecklist({ steps, sourceKey, onSeek }: {
   const seek = useRef(onSeek);
   useEffect(() => { seek.current = onSeek; }, [onSeek]);
   const canSeek = Boolean(onSeek);
+  // Re-rendering the video player must not replace the focused checklist DOM.
+  const stepData = JSON.stringify(steps);
   useEffect(() => {
     if (host.current) mountChecklist(host.current, {
-      steps, progressKey: sourceKey, onSeek: canSeek ? (seconds) => seek.current?.(seconds) : undefined,
+      steps: JSON.parse(stepData) as AppBuilderSopStep[], progressKey: sourceKey, onSeek: canSeek ? (seconds) => seek.current?.(seconds) : undefined,
     });
-  }, [steps, sourceKey, canSeek]);
+  }, [stepData, sourceKey, canSeek]);
   return <section aria-label="Interactive checklist" className="max-h-52 overflow-auto rounded border p-2">
     <h3 className="mb-2 text-sm font-semibold">Interactive checklist</h3>
     <div ref={host} />
