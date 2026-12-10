@@ -7,7 +7,6 @@ import type { ExtractedEvent } from '@/lib/types';
 import type { StudioOutputSection } from '@/lib/studio-ia-modes';
 import { studioPackExtractedEvents, studioProposedToolCard } from '@/lib/studio-pipeline-status';
 import type { StudioStackCheckView } from '@/lib/official-templates';
-import type { CapabilityPack, GeneratorFamily } from '@/lib/capability-packs';
 import { formatSeconds, parseTimestampToSeconds, parseTranscriptSegments } from '@/lib/timestamp';
 import { downloadMarkdownFile, downloadTextFile } from '@/lib/download-file';
 import { formatSrt, formatVtt, resolveCaptionSourceLabel } from '@/lib/transcript-export';
@@ -27,12 +26,6 @@ export type StudioIdeOutputProps = {
   specReview?: ReactNode;
   eventsEmptyMessage?: string;
   stackChecks?: StudioStackCheckView[];
-  /** Activated Capability Packs from Linked SOP (+ force-add). */
-  activatedPacks?: CapabilityPack[];
-  /** Packs not required by this run; operator may Add pack. */
-  availablePacks?: CapabilityPack[];
-  generatorFamily?: GeneratorFamily | null;
-  onAddPack?: (packId: string) => void;
   previewVideoId?: string | null;
   /** Section selected by the result tabs or Advanced controls. */
   activeSection?: OutputSection;
@@ -51,10 +44,6 @@ export default function StudioIdeOutput({
   specReview,
   eventsEmptyMessage,
   stackChecks = [],
-  activatedPacks = [],
-  availablePacks = [],
-  generatorFamily = null,
-  onAddPack,
   previewVideoId,
   activeSection,
   onSeek,
@@ -162,12 +151,6 @@ export default function StudioIdeOutput({
       stackChecks.length > 0 ||
       specReview,
   );
-  // Show Add pack on completed transcript/SOP-only runs even without a Video Pack
-  // or other code artifacts. Require a selected video so the empty Studio shell
-  // does not always render the full pack catalog.
-  const showCapabilityPacks = Boolean(
-    video && (activatedPacks.length > 0 || availablePacks.length > 0),
-  );
 
   const copyCode = async (key: string, content: string) => {
     try {
@@ -232,8 +215,8 @@ export default function StudioIdeOutput({
           onClick={downloadMarkdownPack}
           disabled={!canDownloadMarkdown}
           data-testid="studio-download-md"
-          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Export needs a Video Pack or transcript'}
-          aria-label="Download Markdown pack"
+          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Analyze a video before downloading notes'}
+          aria-label="Download analysis notes"
           className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download size={11} aria-hidden="true" />
@@ -304,7 +287,7 @@ export default function StudioIdeOutput({
                       data-testid="studio-ide-preview-open-tab"
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] px-2.5 py-1 text-xs font-medium text-[var(--uvai-ink)] transition-colors hover:border-[var(--uvai-accent)]"
                     >
-                      <span>Open hosted pack</span>
+                      <span>Open video analysis</span>
                       <ExternalLink size={12} aria-hidden="true" />
                     </a>
                   </div>
@@ -327,7 +310,7 @@ export default function StudioIdeOutput({
                   >
                     <iframe
                       src={'/d/' + encodeURIComponent(resolvedVideoId)}
-                      title="Hosted pack preview"
+                      title="Video analysis preview"
                       data-testid="studio-ide-preview-iframe"
                       className="h-full min-h-[320px] w-full flex-1 border-0 bg-white"
                     />
@@ -336,13 +319,13 @@ export default function StudioIdeOutput({
               </>
             ) : (
               <div className="uvai-card flex flex-col items-start gap-3 p-6">
-                <p className="uvai-section-label">Hosted pack preview</p>
+                <p className="uvai-section-label">Video analysis preview</p>
                 <p className="text-sm font-medium text-[var(--uvai-ink)]">
                   {isProcessing
-                    ? `Extracting Video Pack for ${resolvedVideoId}. The hosted /d/ preview loads here when the pack is ready.`
+                    ? `Analyzing this video. The preview will load when the analysis is ready.`
                     : resolvedVideoId
-                      ? `Analyze ${resolvedVideoId} to open its hosted pack at /d/${resolvedVideoId}.`
-                      : 'Analyze a YouTube video to preview its hosted pack deliverable here.'}
+                      ? `Analyze this video to open its preview.`
+                      : 'Paste a YouTube link and analyze the video to see its preview here.'}
                 </p>
               </div>
             )}
@@ -550,7 +533,7 @@ export default function StudioIdeOutput({
 
         {active === 'code' && (
           <div data-testid="studio-ide-output-code" className="flex flex-col gap-4">
-            {!hasCodeContent && !showCapabilityPacks ? (
+            {!hasCodeContent ? (
               <EmptyNote text="Run a video to generate starter code, G.A.T.E. architecture spec, and verification checks." />
             ) : null}
 
@@ -643,78 +626,6 @@ export default function StudioIdeOutput({
               </div>
             ) : null}
 
-            {showCapabilityPacks ? (
-              <div className="uvai-card p-4" data-testid="studio-capability-packs">
-                <p className="uvai-section-label mb-3">Capability packs</p>
-                {generatorFamily ? (
-                  <p
-                    className="mb-3 text-xs text-[var(--uvai-ink-faint)]"
-                    data-testid="studio-generator-family"
-                  >
-                    Generator family: {generatorFamily}
-                  </p>
-                ) : null}
-                {activatedPacks.length > 0 ? (
-                  <ul className="mb-3 flex flex-col gap-2" data-testid="studio-activated-packs">
-                    {activatedPacks.map((pack) => (
-                      <li
-                        key={pack.id}
-                        data-testid={`studio-activated-pack-${pack.id}`}
-                        className="uvai-doc-row"
-                      >
-                        <span className="uvai-doc-icon" aria-hidden>
-                          ✓
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-[var(--uvai-ink)]">
-                            {pack.title}
-                          </p>
-                          <p className="text-xs text-[var(--uvai-ink-faint)]">
-                            {pack.alwaysOn
-                              ? 'Always on'
-                              : pack.slashCommands.length > 0
-                                ? pack.slashCommands.join(' ')
-                                : `Stage: ${pack.stage}`}
-                          </p>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {availablePacks.length > 0 ? (
-                  <ul className="flex flex-col gap-2" data-testid="studio-available-packs">
-                    {availablePacks.map((pack) => (
-                      <li
-                        key={pack.id}
-                        data-testid={`studio-available-pack-${pack.id}`}
-                        className="uvai-doc-row items-center"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-[var(--uvai-ink)]">
-                            {pack.title}
-                          </p>
-                          <p className="text-xs text-[var(--uvai-ink-faint)]">
-                            Not required by this video
-                          </p>
-                        </div>
-                        {onAddPack ? (
-                          <button
-                            type="button"
-                            className="uvai-chip shrink-0"
-                            data-testid={`studio-add-pack-${pack.id}`}
-                            aria-label={`Add pack ${pack.title}`}
-                            onClick={() => onAddPack(pack.id)}
-                          >
-                            Add pack
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-            ) : null}
-
             {stackChecks.length > 0 ? (
               <div className="uvai-card p-4" data-testid="studio-stack-checks">
                 <p className="uvai-section-label mb-3">Verification checklist</p>
@@ -738,9 +649,9 @@ export default function StudioIdeOutput({
               </div>
             ) : null}
 
-            {hasCodeContent || showCapabilityPacks ? (
+            {hasCodeContent ? (
               <div data-testid="studio-ide-output-spec">
-                {specReview ?? <EmptyNote text="No grounded specification on this pack yet." />}
+                {specReview ?? <EmptyNote text="No verified specification for this video yet." />}
               </div>
             ) : null}
           </div>
