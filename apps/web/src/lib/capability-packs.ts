@@ -2,8 +2,8 @@
  * Stage-gated Capability Pack catalog (Pass 3 manifest).
  *
  * Always-on core every run. Conditional packs activate only from Linked SOP
- * stacks/entities, or when the operator force-adds them. Never load the full
- * slash-command list on every video. At most one generator family is selected.
+ * stacks/entities. Never load the full slash-command list on every video.
+ * At most one generator family is selected.
  */
 
 import { OFFICIAL_CATALOG, type LinkedSop } from '@/lib/linked-sop';
@@ -39,8 +39,6 @@ export interface CapabilityPack {
 
 export interface CapabilityPackManifest {
   activated: CapabilityPack[];
-  available: CapabilityPack[];
-  forceAddedIds: string[];
   generatorFamily: GeneratorFamily | null;
   holdStacks: string[];
 }
@@ -242,45 +240,17 @@ function pickGeneratorFamily(activated: CapabilityPack[]): GeneratorFamily | nul
   return null;
 }
 
-export function getCapabilityPack(id: string): CapabilityPack | undefined {
-  return CAPABILITY_PACKS.find((pack) => pack.id === id);
-}
-
-/**
- * Compile the Pass 3 CapabilityPackManifest from a Linked SOP.
- * `forceAddedIds` are operator Add-pack overrides (must be known catalog ids).
- */
 export function compileCapabilityPackManifest(
   sop: LinkedSop | null | undefined,
-  forceAddedIds: Iterable<string> = [],
 ): CapabilityPackManifest {
   const signals = matchSignalsFromSop(sop);
-  const forced = new Set(
-    [...forceAddedIds]
-      .map((id) => id.trim())
-      .filter((id) => CAPABILITY_PACKS.some((pack) => pack.id === id && !pack.alwaysOn)),
-  );
-
-  const activated: CapabilityPack[] = [];
-  const available: CapabilityPack[] = [];
-
-  for (const pack of CAPABILITY_PACKS) {
-    const matched = packMatches(pack, signals) || forced.has(pack.id);
-    if (matched) {
-      activated.push(pack);
-    } else if (!pack.alwaysOn) {
-      available.push(pack);
-    }
-  }
-
+  const activated = CAPABILITY_PACKS.filter((pack) => packMatches(pack, signals));
   const holdStacks = [
     ...new Set(activated.flatMap((pack) => pack.holdStacks)),
   ].sort();
 
   return {
     activated,
-    available,
-    forceAddedIds: [...forced].sort(),
     generatorFamily: pickGeneratorFamily(activated),
     holdStacks,
   };
@@ -289,39 +259,15 @@ export function compileCapabilityPackManifest(
 /**
  * Map a Capability Pack manifest to official-template pick options.
  *
- * Prefer the XDK starter when that generator family wins. Only seed
- * `extraStacks` for *force-added* packs (Add pack), and only their primary
- * starter stack — never every alternate trigger (e.g. `github` on
- * `vercel-runtime`), which would steal Shopify/other exports.
+ * XDK wins `preferredStack`. `extraStacks` stays empty so an SOP match
+ * (for example `github` on vercel-runtime) cannot steal another Export starter.
  */
 export function templateSelectionFromManifest(manifest: CapabilityPackManifest): {
   preferredStack: string | null;
   extraStacks: string[];
 } {
-  const preferredStack = manifest.generatorFamily === 'xdk' ? 'x' : null;
-  const forced = new Set(manifest.forceAddedIds);
-  const extraStacks = new Set<string>();
-  for (const pack of manifest.activated) {
-    if (!forced.has(pack.id)) continue;
-    if (pack.generatorFamily === 'xdk') extraStacks.add('x');
-    else if (pack.id === 'vercel-runtime') extraStacks.add('vercel');
-    else if (pack.id === 'shopify') extraStacks.add('shopify');
-  }
-  return { preferredStack, extraStacks: [...extraStacks].sort() };
-}
-
-export function addCapabilityPack(
-  forceAddedIds: Iterable<string>,
-  packId: string,
-): string[] {
-  const pack = getCapabilityPack(packId);
-  if (!pack || pack.alwaysOn) return [...new Set(forceAddedIds)].sort();
-  return [...new Set([...forceAddedIds, packId])].sort();
-}
-
-export function removeCapabilityPack(
-  forceAddedIds: Iterable<string>,
-  packId: string,
-): string[] {
-  return [...forceAddedIds].filter((id) => id !== packId).sort();
+  return {
+    preferredStack: manifest.generatorFamily === 'xdk' ? 'x' : null,
+    extraStacks: [],
+  };
 }

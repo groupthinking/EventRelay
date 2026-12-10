@@ -11,6 +11,7 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Studio checklist progress renders as a React list under the same `uvai:browser-checklist:v1:` key. The unused Add-pack force-add path and the unused Ship hint are gone. Related: #2328.
 - Studio can run a reviewed, video-derived checklist in the browser, with local progress and timestamp links. ZIP download remains separate. See [browser checklist verification](docs/studio-browser-checklist-verification.md); local browser fixture: `vp:v0:auJzb1D-fag`.
 
 - Restore hybrid-D `StudioIdeShell` on `/studio` (VIDEO·AGENTS·TOOLS·FILES·CANVAS·CODE activity rail + Stage). #2944’s source-to-tasks shell regressed the standing studio charter; marketing `/` stays HomePasteForm. Related: #2958.
