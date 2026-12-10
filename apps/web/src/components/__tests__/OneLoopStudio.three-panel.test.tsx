@@ -176,6 +176,14 @@ describe('OneLoopStudio IDE shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this checklist plan' }));
     fireEvent.click(screen.getByRole('button', { name: 'Run in browser' }));
     expect((screen.getByRole('checkbox', { name: 'Confirm the source step' }) as HTMLInputElement).checked).toBe(true);
+
+    const revised = { ...pack, requirements: [{ ...pack.requirements![0], detail: 'Watch the cited portion twice.' }] };
+    act(() => useDashboardStore.setState({ videos: [{ ...video, videoPack: { ...record, pack: revised } }] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this checklist plan' }));
+    const reopenChecklist = screen.queryByRole('button', { name: 'Run in browser' });
+    if (reopenChecklist) fireEvent.click(reopenChecklist);
+    expect(screen.getByText('Watch the cited portion twice.')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: 'Confirm the source step' }) as HTMLInputElement).checked).toBe(false);
   });
 
   it('starts a labelled cached sample from the empty state without a live extraction', async () => {

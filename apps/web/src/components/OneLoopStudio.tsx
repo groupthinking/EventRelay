@@ -176,7 +176,7 @@ export default function OneLoopStudio() {
     chapters: chaptersFromPack(currentPack.chapters),
     visualEvents: visualEventsFromPack(currentPack),
   }) : [];
-  const checklistSourceKey = selected?.videoPack ? JSON.stringify([selected.videoPack.videoId, selected.videoPack.sourceHash, checklistSteps.map((step) => [step.id, step.title, step.timestamp])]) : null;
+  const checklistSourceKey = selected?.videoPack ? JSON.stringify([selected.videoPack.videoId, selected.videoPack.sourceHash, checklistSteps.map((step) => [step.id, step.title, step.description, step.timestamp])]) : null;
   const canPlanChecklist = Boolean(currentPack && checklistSteps.length > 0 && selected?.status === 'complete');
   const checklistApproved = Boolean(
     canPlanChecklist && selected && currentPack &&
