@@ -148,7 +148,7 @@ describe('StudioIdeChat plan interview chaining & Antigravity UX', () => {
     expect(stream.getAttribute('data-video-id')).toBe('auJzb1D-fag');
     expect(screen.queryByText('Run a video to start chatting')).toBeNull();
     const input = screen.getByTestId('studio-ide-chat-input') as HTMLTextAreaElement;
-    expect(input.placeholder).toBe('Extracting video pack…');
+    expect(input.placeholder).toBe('Analyzing video…');
     expect(input.disabled).toBe(true);
   });
 
@@ -252,7 +252,7 @@ describe('StudioIdeChat plan interview chaining & Antigravity UX', () => {
     expect(screen.getByTestId('studio-chat-header')).toBeTruthy();
     expect(screen.getByText('Studio Assistant')).toBeTruthy();
     expect(screen.getByText('ASK UVAI')).toBeTruthy();
-    expect(screen.getByTestId('studio-chat-status-pill').textContent).toBe('Pack ready');
+    expect(screen.getByTestId('studio-chat-status-pill').textContent).toBe('Ready to chat');
 
     const summarizePill = screen.getByTestId('studio-chat-prompt-summarize');
     expect(screen.getByTestId('studio-chat-prompt-stack')).toBeTruthy();
