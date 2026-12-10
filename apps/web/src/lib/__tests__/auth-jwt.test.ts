@@ -22,6 +22,37 @@ describe('nextAuthUseSecureCookies', () => {
 });
 
 describe('getNextAuthJwtFromRequest', () => {
+  it('verifies secure session cookies in an HTTPS development preview', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('NEXTAUTH_URL', 'https://preview.example.test');
+    const secret = 'isolated-preview-test-secret-at-least-32-chars';
+    const token = await encode({
+      token: { sub: 'preview-user', email: 'preview@example.test' },
+      secret,
+    });
+    const req = new NextRequest('https://preview.example.test/api/jobs', {
+      headers: { cookie: `__Secure-next-auth.session-token=${token}` },
+    });
+
+    const decoded = await getNextAuthJwtFromRequest(req, secret);
+    expect(decoded?.sub).toBe('preview-user');
+    expect(decoded?.email).toBe('preview@example.test');
+  });
+
+  it('rejects secure preview cookies signed with a different environment secret', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('NEXTAUTH_URL', 'https://preview.example.test');
+    const token = await encode({
+      token: { sub: 'untrusted-user', email: 'untrusted@example.test' },
+      secret: 'isolated-wrong-environment-test-secret',
+    });
+    const req = new NextRequest('https://preview.example.test/api/jobs', {
+      headers: { cookie: `__Secure-next-auth.session-token=${token}` },
+    });
+
+    expect(await getNextAuthJwtFromRequest(req, 'isolated-preview-test-secret')).toBeNull();
+  });
+
   it('reads __Secure- session cookies in production without NEXTAUTH_URL', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('NEXTAUTH_URL', '');

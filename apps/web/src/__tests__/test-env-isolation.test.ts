@@ -1,5 +1,96 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const loadDevelopmentAuthEnv = require('../../scripts/load-development-auth-env.cjs') as (
+  webDirectory: string,
+  env: Record<string, string | undefined>,
+) => void;
+
+const directories: string[] = [];
+
+function developmentFixture(source?: string): string {
+  const root = mkdtempSync(join(tmpdir(), 'uvai-auth-env-'));
+  directories.push(root);
+  const web = join(root, 'apps/web');
+  mkdirSync(web, { recursive: true });
+  if (source !== undefined) writeFileSync(join(root, '.env.development.local'), source);
+  return web;
+}
+
+afterEach(() => {
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+describe('monorepo development auth environment', () => {
+  it('loads only authentication settings from the root development file', () => {
+    const env: Record<string, string | undefined> = { NODE_ENV: 'development' };
+    const web = developmentFixture([
+      'NEXTAUTH_SECRET=development-test-secret',
+      'NEXTAUTH_URL=https://preview.example.test',
+      'GOOGLE_CLIENT_ID=canonical-id',
+      'GOOGLE_CLIENT_SECRET=canonical-secret',
+      'GOOGLE_OAUTH_CLIENT_ID=legacy-id',
+      'GOOGLE_OAUTH_CLIENT_SECRET=legacy-secret',
+      'AUTH_ALLOWED_EMAIL_DOMAIN=example.test',
+      'AUTH_ALLOW_UNAUTHENTICATED=1',
+      'INTERNAL_REQUEST_TOKEN=must-not-load',
+      'AI_GATEWAY_API_KEY=must-not-load',
+      'NEXT_PUBLIC_AUTH_SECRET=must-not-load',
+    ].join('\n'));
+
+    loadDevelopmentAuthEnv(web, env);
+
+    expect(env).toEqual({
+      NODE_ENV: 'development',
+      NEXTAUTH_SECRET: 'development-test-secret',
+      NEXTAUTH_URL: 'https://preview.example.test',
+      GOOGLE_CLIENT_ID: 'canonical-id',
+      GOOGLE_CLIENT_SECRET: 'canonical-secret',
+      GOOGLE_OAUTH_CLIENT_ID: 'legacy-id',
+      GOOGLE_OAUTH_CLIENT_SECRET: 'legacy-secret',
+      AUTH_ALLOWED_EMAIL_DOMAIN: 'example.test',
+    });
+  });
+
+  it('preserves app-local and injected settings, including explicit empty values', () => {
+    const env = { NODE_ENV: 'development', NEXTAUTH_SECRET: 'app-secret', NEXTAUTH_URL: '' };
+    const web = developmentFixture('NEXTAUTH_SECRET=root-secret\nNEXTAUTH_URL=https://root.example.test');
+    loadDevelopmentAuthEnv(web, env);
+    expect(env).toEqual({ NODE_ENV: 'development', NEXTAUTH_SECRET: 'app-secret', NEXTAUTH_URL: '' });
+  });
+
+  it.each(['production', 'test', undefined])('does not load root secrets in %s', (nodeEnv) => {
+    const env = { NODE_ENV: nodeEnv };
+    const web = developmentFixture('NEXTAUTH_SECRET=must-not-load');
+    loadDevelopmentAuthEnv(web, env);
+    expect(env).toEqual({ NODE_ENV: nodeEnv });
+  });
+
+  it('tolerates a missing root environment file without inventing credentials', () => {
+    const env = { NODE_ENV: 'development' };
+    expect(() => loadDevelopmentAuthEnv(developmentFixture(), env)).not.toThrow();
+    expect(env).toEqual({ NODE_ENV: 'development' });
+  });
+
+  it('surfaces unreadable files instead of silently weakening authentication', () => {
+    const web = developmentFixture();
+    mkdirSync(join(web, '../../.env.development.local'));
+    expect(() => loadDevelopmentAuthEnv(web, { NODE_ENV: 'development' })).toThrow();
+  });
+
+  it('loads auth settings before configuring Next without exposing them through nextConfig.env', () => {
+    const config = readFileSync(new URL('../../next.config.js', import.meta.url), 'utf8');
+    expect(config.indexOf("require('./scripts/load-development-auth-env.cjs')(__dirname)")).toBeGreaterThan(-1);
+    expect(config.indexOf("require('./scripts/load-development-auth-env.cjs')(__dirname)")).toBeLessThan(
+      config.indexOf('const nextConfig ='),
+    );
+    expect(config).not.toMatch(/NEXTAUTH_SECRET|GOOGLE_(?:OAUTH_)?CLIENT_SECRET/);
+  });
+});
 
 describe('sandbox development environment policy', () => {
   const config = JSON.parse(readFileSync(new URL('../../../../turbo.json', import.meta.url), 'utf8'));
