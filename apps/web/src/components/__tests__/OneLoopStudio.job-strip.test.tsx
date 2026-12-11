@@ -46,8 +46,9 @@ describe('OneLoopStudio IDE status and transcript', () => {
 
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-status')).toBeTruthy();
-    // Transcript tab shows the idle state.
-    expect(screen.getByTestId('studio-ide-output-tab-transcript')).toBeTruthy();
+    // Files stays on the hybrid-D rail even with an empty store (navigation chrome).
+    expect(screen.getByTestId('studio-activity-files')).toBeTruthy();
+    expect(screen.getByTestId('studio-try-sample')).toBeTruthy();
   });
 
   it('names the stored pack in the video pane after a pack exists', async () => {
@@ -74,10 +75,9 @@ describe('OneLoopStudio IDE status and transcript', () => {
     render(<OneLoopStudio />);
 
     expect(screen.getByRole('combobox', { name: 'Saved videos' })).toBeTruthy();
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-preview'));
-    expect(screen.getByTestId('studio-ide-preview-verify').getAttribute('title')).toBe(
-      'Compile the stored Video Pack for auJzb1D-fag.',
-    );
+    fireEvent.click(screen.getByTestId('studio-activity-canvas'));
+    expect(screen.getByTestId('studio-ide-preview-iframe')).toBeTruthy();
+    expect(screen.queryByTestId('studio-ide-preview-verify')).toBeNull();
     expect(screen.getByTestId('studio-ide-ship').getAttribute('title')).not.toContain('/d/');
   });
 
@@ -102,7 +102,7 @@ describe('OneLoopStudio IDE status and transcript', () => {
 
     render(<OneLoopStudio />);
 
-    fireEvent.click(screen.getByTestId('studio-ide-output-tab-transcript'));
+    fireEvent.click(screen.getByTestId('studio-activity-files'));
     expect(screen.getByTestId('studio-transcript-body').textContent).toContain(extractError);
     expect(screen.getByTestId('studio-transcript-pane-retry').textContent).toMatch(/Retry transcript/i);
     expect(screen.queryByText('Nothing yet.')).toBeNull();

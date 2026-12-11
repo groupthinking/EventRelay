@@ -202,7 +202,7 @@ export function studioEventsEmptyMessage(input: {
   const packReady =
     input.hasArchitecture || input.artifactCount > 0 || input.toolCount > 0;
   if (packReady) {
-    return 'This pack has no extracted events. Architecture, artifacts, and stack from the video are below — export them from this page.';
+    return 'This pack has no extracted events. Architecture and artifacts stay on Code & Spec; stack and tools stay on Tasks & Tools — export them from this page.';
   }
   if (input.hasTranscript) {
     return 'This run has no extracted events. Transcript and pack identity stay on this page.';
@@ -268,16 +268,6 @@ export function studioExportProRequiredToast(): { tone: 'error'; text: string } 
   };
 }
 
-export function studioPromotePackWorkbench(input: {
-  eventCount: number;
-  hasArchitecture: boolean;
-  artifactCount: number;
-  toolCount: number;
-}): boolean {
-  if (input.eventCount > 0) return false;
-  return input.hasArchitecture || input.artifactCount > 0 || input.toolCount > 0;
-}
-
 export function studioCanExport(input: {
   transcript?: string | null;
   eventCount?: number;
@@ -314,15 +304,8 @@ export function studioShipEnabled(input: {
 export function studioShipCta(input: {
   canExport: boolean;
   holdReason?: string | null;
-}): { label: 'Ship this'; enabled: boolean; hint: string } {
-  const enabled = studioShipEnabled(input);
-  return {
-    label: 'Ship this',
-    enabled,
-    hint: enabled
-      ? 'Download the Video Pack ZIP. Named tools UVAI cannot run can be skipped — they are not a production hold.'
-      : 'Run analysis first so there is a pack to ship.',
-  };
+}): { enabled: boolean } {
+  return { enabled: studioShipEnabled(input) };
 }
 
 export function studioInvalidHandoffMessage(raw: string): string {
@@ -402,7 +385,7 @@ export function studioTranscriptStage(input: {
     return { id: 'idle', label: 'Waiting for a video' };
   }
   if (input.hasTranscript) {
-    return { id: 'events', label: 'Extracting events' };
+    return { id: 'events', label: 'Receiving analysis' };
   }
   // Once the selected row has pack identity (source_url + source_hash), the
   // stage must not stay on the open-ended "Building transcript". Surface the
@@ -410,14 +393,8 @@ export function studioTranscriptStage(input: {
   if (input.hasPackIdentity) {
     return { id: 'pack', label: 'Pack identity' };
   }
-  const progress = input.progress ?? 0;
-  if (progress >= 10 || input.elapsedSeconds >= 18) {
-    return { id: 'transcript', label: 'Building transcript' };
-  }
-  if (input.hasPack || progress >= 5 || input.elapsedSeconds >= 6) {
-    return { id: 'captions', label: 'Fetching captions' };
-  }
-  return { id: 'pack', label: 'Pack identity' };
+  // Elapsed time and a percentage do not prove which backend stage is running.
+  return { id: 'pack', label: 'Waiting for source evidence' };
 }
 
 export function studioTranscriptEtaLabel(
@@ -699,44 +676,6 @@ export function studioProposedToolCard(tool: {
     title,
     statusLabel: 'Proposed',
     detail: evidence ? `${evidence} ${named}` : named,
-  };
-}
-
-export function studioActionCard(action: {
-  tool: string;
-  status: string;
-  result?: string;
-}): {
-  title: string;
-  statusLabel: string;
-  detail: string;
-  kind: 'review' | 'tool';
-} {
-  const isReviewMarker = action.tool === 'review_action';
-  const needsReview = isReviewMarker || action.status === 'pending' || action.status === 'proposed';
-  const statusLabel =
-    action.status === 'proposed' || action.status === 'pending'
-      ? 'Needs review'
-      : action.status === 'completed'
-        ? 'Done'
-        : action.status === 'failed'
-          ? 'Failed'
-          : action.status;
-  const title = isReviewMarker
-    ? 'Review this result'
-    : action.tool
-        .split('_')
-        .filter(Boolean)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(' ');
-  const detail =
-    action.result?.trim() ||
-    (isReviewMarker ? 'Open the evidence on this page before you act.' : 'No detail from this tool.');
-  return {
-    title,
-    statusLabel,
-    detail,
-    kind: needsReview ? 'review' : 'tool',
   };
 }
 

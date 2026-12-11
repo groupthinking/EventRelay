@@ -19,16 +19,14 @@ describe('Home is a sell page; Studio is the workbench', () => {
     const home = readSource('app/page.tsx');
     expect(home).not.toContain('OneLoopStudio');
     expect(home).not.toContain('Loading studio');
-    expect(home).toContain('Universal Video Action Intelligence');
-    expect(home).toContain('Turn YouTube into bound tasks.');
-    expect(home).toContain('hashed Video Pack');
-    expect(home).toContain('and proposed checks in one workspace.');
-    expect(home).toContain('Studio prepares proposed work and build rails for you to review.');
+    expect(home).toContain('Turn YouTube into');
+    expect(home).toContain('your next steps.');
+    expect(home).toContain('Tasks are proposals, not completed work.');
     expect(home).toContain('HomePasteForm');
-    expect(home).toContain('$199');
+    expect(home).not.toContain('$199');
     expect(home).not.toContain('HomeProCheckout');
-    expect(home).toContain('Get Pro');
-    expect(home).toContain('workflowProPriceLabel');
+    expect(home).toContain('href="/pricing"');
+    expect(home).not.toContain('workflowProPriceLabel');
     expect(home).not.toContain('$19/mo');
     expect(home).not.toContain('$180');
   });
@@ -36,25 +34,23 @@ describe('Home is a sell page; Studio is the workbench', () => {
   it('presents a responsive YouTube URL-to-Studio conversion hierarchy', () => {
     const home = readSource('app/page.tsx');
 
-    expect(home).toContain('Turn YouTube into bound tasks.');
-    expect(home).toContain('and proposed checks in one workspace.');
-    expect(home).toContain('Studio prepares proposed work and build rails for you to review.');
+    expect(home).toContain('your next steps.');
+    expect(home).toContain('Check it against the video.');
     expect(home).toContain('Transcript quality varies by source.');
-    expect(home).toContain('HomeTemplateShell');
-    expect(home).toContain('Inspect the Video Pack');
+    expect(home).toContain('studio-preview.webp');
+    expect(home).toContain('href="/studio?sample=1"');
     expect(home).toContain('HomePasteForm');
     expect(home).toContain('href="/pricing"');
   });
 
   it('does not claim arbitrary-video production E2E or a guaranteed transcript', () => {
     const home = readSource('app/page.tsx');
-    const checkout = readSource('components/home/HomeProCheckout.tsx');
     const nav = readSource('components/Nav.tsx');
     const layout = readSource('app/layout.tsx');
     const structured = readSource('components/StructuredData.tsx');
     const ogAlt = readSource('app/opengraph-image.tsx');
-    const sellCopy = `${home}\n${checkout}\n${nav}\n${layout}\n${structured}\n${ogAlt}`;
-    expect(home).toContain('Turn YouTube into bound tasks.');
+    const sellCopy = `${home}\n${nav}\n${layout}\n${structured}\n${ogAlt}`;
+    expect(home).toContain('Tasks are proposals, not completed work.');
     expect(home).toContain('Transcript quality varies by source.');
     expect(home).toContain('Transcript quality varies by source');
     expect(home).not.toContain('turns it into something real');
@@ -85,10 +81,8 @@ describe('Home is a sell page; Studio is the workbench', () => {
     expect(paste).toContain('uvai-input');
   });
 
-  it('keeps the checkout controls and pricing link keyboard-visible', () => {
-    const checkout = readSource('components/home/HomeProCheckout.tsx');
+  it('keeps the pricing checkout controls keyboard-visible', () => {
     const button = readSource('components/billing/ProCheckoutButton.tsx');
-    expect(checkout).toContain('focus-visible:ring-2');
     expect(button).toContain('focus-visible:ring-2');
   });
 
@@ -127,7 +121,7 @@ describe('Home is a sell page; Studio is the workbench', () => {
     const config = readWebFile('next.config.js');
     expect(config).toContain("source: '/features'");
     expect(config).toContain("source: '/playground'");
-    expect(config).toMatch(/source: '\/features'[\s\S]*destination: '\/(\?shell=classic)?'/);
+    expect(config).toMatch(/source: '\/features'[\s\S]*destination: '\/'/);
     expect(config).toMatch(/source: '\/playground'[\s\S]*destination: '\/'/);
     expect(config).toContain("source: '/dashboard'");
     expect(config).toContain("destination: '/studio'");
@@ -144,7 +138,7 @@ describe('Home is a sell page; Studio is the workbench', () => {
     const studioCss = readSource('styles/studio-workbench.css');
     const config = readWebFile('next.config.js');
     expect(home).not.toContain('HomeProCheckout');
-    expect(home).toContain('id="get-pro"');
+    expect(home).not.toContain('id="get-pro"');
     expect(home).toContain('href="/pricing"');
     expect(button).toContain("fetch('/api/billing/checkout'");
     expect(button).toContain('turnstileToken');
@@ -170,11 +164,12 @@ describe('Home is a sell page; Studio is the workbench', () => {
     expect(docs).toContain('On this page');
   });
 
-  it('renders Shipper visual showcase stages and badged capability tiles on Home', () => {
+  it('shows actual sample output instead of decorative feature tiles or novelty badges', () => {
     const home = readSource('app/page.tsx');
-    expect(home).toContain('home-showcase-stage');
-    expect(home).toContain('home-showcase-display');
-    expect(home).toContain('home-tile-badge');
-    expect(home).toContain('NEW · WEBMCP');
+    expect(home).toContain('studio-preview.webp');
+    expect(home).toContain('cached sample');
+    expect(home).not.toContain('home-showcase-stage');
+    expect(home).not.toContain('home-tile-badge');
+    expect(home).not.toContain('NEW · WEBMCP');
   });
 });

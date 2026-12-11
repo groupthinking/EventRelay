@@ -28,17 +28,22 @@ afterEach(() => {
 });
 
 describe('HomePasteForm', () => {
-  it('places the sample link inside the URL bar only on the live onramp', () => {
-    const { unmount } = render(<HomePasteForm variant="onramp" />);
-    const sample = screen.getByTestId('home-try-sample');
-    expect(sample.closest('.live-onramp-input')).not.toBeNull();
-    expect(sample.getAttribute('href')).toBe('/studio?sample=1');
-    expect(screen.getByRole('button', { name: 'Build from video in Studio' }).closest('.live-onramp-input')).not.toBeNull();
-    unmount();
+  it('keeps the sample link inside the canonical Home URL bar', () => {
     render(<HomePasteForm />);
-    expect(screen.queryByTestId('home-try-sample')).toBeNull();
+    const sample = screen.getByTestId('home-try-sample');
+    expect(sample.closest('.home-paste-input')).not.toBeNull();
+    expect(sample.getAttribute('href')).toBe('/studio?sample=1');
+    expect(screen.getByRole('button', { name: 'Get tasks' }).closest('.home-paste-input')).not.toBeNull();
+    expect(screen.getAllByRole('link', { name: /Try a sample/ })).toHaveLength(1);
   });
 
+  it('offers one URL field and one task action, without nonfunctional focus modes', () => {
+    render(<HomePasteForm />);
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Get tasks' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Focus' })).toBeNull();
+  });
   it('identifies an invalid YouTube URL and announces the existing error', () => {
     mocks.submitHomePaste.mockReturnValue(null);
     render(<HomePasteForm />);

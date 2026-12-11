@@ -8,13 +8,12 @@ test.beforeEach(({ baseURL }) => {
 });
 
 async function openCodeAndSpecTab(page: Page) {
-  const deliverablesDockTab = page.getByRole('tab', { name: 'Deliverables', exact: true });
-  if (await deliverablesDockTab.isVisible()) {
-    await deliverablesDockTab.click();
-  }
-  await page.getByTestId('studio-ide-output-tab-code').click();
+  const resultsToggle = page.getByRole('button', { name: 'Results', exact: true });
+  if (await resultsToggle.isVisible()) await resultsToggle.click();
+  const code = page.getByTestId('studio-activity-code');
+  if (!(await code.isVisible())) await page.getByText('Advanced: code, checks and hosted preview').click();
+  await code.click();
 }
-
 async function seedReview(page: Page, baseURL: string | undefined, storageBlocked = false) {
   if (!baseURL || !['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
     throw new Error('Synthetic review tests require an explicit local BASE_URL; never run against production.');
@@ -79,16 +78,19 @@ for (const viewport of [{ width: 830, height: 709 }, { width: 390, height: 844 }
     const review = page.getByTestId('grounded-spec-review');
     const acknowledgment = page.getByRole('button', { name: 'Acknowledge review', exact: true });
     await expect(review).toContainText('Model-reported source coverage: partial');
-    await expect(review).toContainText('Blocker · reload: Should checked tasks survive reload?');
+    await expect(review).toContainText('Blocker · unresolved.reload: Should checked tasks survive reload?');
     await expect(review).toContainText('Proposed checks only. These tests have not been executed.');
     await review.getByText('Supporting source', { exact: true }).click();
     await expect(review.getByRole('link', { name: 'Open source at 0:04' })).toHaveAttribute('href', 'https://www.youtube.com/watch?v=auJzb1D-fag&t=4s');
     await review.getByRole('button', { name: 'Seek to 0:04' }).click();
+    // Seeking reveals the source video on mobile; return to the review.
+    const resultsToggle = page.getByRole('button', { name: 'Results', exact: true });
+    if (await resultsToggle.isVisible()) await resultsToggle.click();
     await acknowledgment.focus();
     await expect(acknowledgment).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(review).toContainText('Review acknowledged locally. Blockers remain unresolved.');
-    await expect(review).toContainText('Blocker · reload');
+    await expect(review).toContainText('Blocker · unresolved.reload');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await mkdir('/tmp/agent-browser', { recursive: true });
     await review.screenshot({ path: `/tmp/agent-browser/grounded-review-${viewport.width}.png` });
@@ -111,8 +113,8 @@ for (const viewport of [{ width: 830, height: 709 }, { width: 390, height: 844 }
     await openCodeAndSpecTab(page);
     await expect(acknowledgment).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Clear local acknowledgment' })).toHaveCount(0);
-    await expect(page.getByTestId('studio-ide-ship')).toHaveText('Ship this');
-    await expect(page.getByTestId('studio-deploy-button')).toHaveCount(0);
+    await expect(page.getByTestId('studio-ide-ship')).toHaveText('Export');
+    await expect(page.getByTestId('studio-deploy-button')).toBeHidden();
     expect(unexpected).toEqual([]);
   });
 }

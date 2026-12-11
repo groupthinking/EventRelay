@@ -1,5 +1,9 @@
 import { renderDeployMarkdown, type LinkedSop } from '@/lib/linked-sop';
-import { officialTemplateFiles, pickOfficialTemplate } from '@/lib/official-templates';
+import {
+  officialTemplateFiles,
+  pickOfficialTemplate,
+  type PickOfficialTemplateOptions,
+} from '@/lib/official-templates';
 import type {
   VideoPackArchitecture,
   VideoPackArtifact,
@@ -80,20 +84,13 @@ export type StudioEventLike = {
   description?: string;
 };
 
-export type StudioWorkflowActionLike = {
-  tool?: string;
-  status?: string;
-  result?: string;
-};
-
 /**
- * Export uses this Studio run: Analyze actions, else events, else Act tools.
+ * Export uses this Studio run: Analyze actions, else events.
  * Button is enabled on transcript/events; do not require insights.actions.
  */
 export function actionsFromStudioRun(input: {
   insightActions?: ActionCardLike[] | null;
   events?: StudioEventLike[] | null;
-  workflowActions?: StudioWorkflowActionLike[] | null;
 }): ActionCardLike[] {
   const out: ActionCardLike[] = [];
   const seen = new Set<string>();
@@ -118,17 +115,6 @@ export function actionsFromStudioRun(input: {
       description: event.description,
       category: event.type || 'event',
     });
-  }
-  if (out.length === 0) {
-    for (const action of input.workflowActions || []) {
-      const title = (action.tool || '').trim();
-      if (!title) continue;
-      push({
-        title,
-        description: action.result || action.status,
-        category: 'act',
-      });
-    }
   }
   return out;
 }
@@ -158,9 +144,12 @@ export function buildScaffoldPackage(input: {
   linkedSop?: LinkedSop;
   /** Pack architecture / artifacts / stack when events[] is empty. */
   packFormation?: StudioPackExportFormation;
+  /** Align Export starter with Capability Pack generator family. */
+  templateOptions?: PickOfficialTemplateOptions;
 }): ScaffoldPackage {
   const name = safeProjectName(input.projectName || 'generated-project');
   const sop = input.linkedSop;
+  const templateOptions = input.templateOptions;
   const tasks = sop && sop.checklist.length > 0
     ? sop.checklist.map((item, i) => ({
         id: item.id || `TASK-${String(i + 1).padStart(3, '0')}`,
@@ -208,8 +197,8 @@ export function buildScaffoldPackage(input: {
     'tasks.json': JSON.stringify(tasks, null, 2) + '\n',
   };
 
-  const template = pickOfficialTemplate(sop);
-  const officialFiles = officialTemplateFiles(name, sop);
+  const template = pickOfficialTemplate(sop, templateOptions);
+  const officialFiles = officialTemplateFiles(name, sop, templateOptions);
   Object.assign(files, officialFiles);
   if (!template) {
     files['src/index.ts'] =
@@ -274,6 +263,7 @@ export function buildStudioShipPackage(input: {
   transcript?: AppBuilderTranscript | null;
   visualEvents?: AppBuilderVisualEvent[];
   sopSteps?: AppBuilderSopStep[];
+  templateOptions?: PickOfficialTemplateOptions;
 }): ScaffoldPackage {
   const scaffold = buildScaffoldPackage(input);
   if (!input.videoPack) {

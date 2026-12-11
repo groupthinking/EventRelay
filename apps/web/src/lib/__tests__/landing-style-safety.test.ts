@@ -13,13 +13,13 @@ describe('landing style safety', () => {
   it('keeps one clear heading for the YouTube URL to Studio workflow', () => {
     const source = readSource('app/page.tsx');
     expect(source.match(/<h1\b/g)).toHaveLength(1);
-    expect(source).toContain('Turn YouTube into bound tasks.');
+    expect(source).toContain('your next steps.');
   });
 
   it('promises review of proposed work instead of approval', () => {
     const source = readSource('app/page.tsx');
     expect(source).toContain(
-      'Studio prepares proposed work and build rails for you to review.',
+      'Tasks are proposals, not completed work.',
     );
     expect(source).not.toMatch(/\bapprov(?:e|al|ed|ing)\b/i);
   });

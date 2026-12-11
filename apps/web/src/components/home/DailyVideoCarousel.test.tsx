@@ -3,7 +3,8 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DailyVideoCarousel from './DailyVideoCarousel';
-import LiveOnRamp from './LiveOnRamp';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const mocks = vi.hoisted(() => ({ useSWR: vi.fn(), mutate: vi.fn() }));
 vi.mock('swr', () => ({ default: mocks.useSWR }));
@@ -27,13 +28,16 @@ afterEach(() => {
 });
 
 describe('DailyVideoCarousel', () => {
-  it('replaces only the selected homepage copy and contrast control', () => {
-    render(<LiveOnRamp />);
-    expect(screen.queryByText(/UVAI builds a hashed Video Pack in front of you/)).toBeNull();
-    expect(screen.queryByText('Transcript quality varies by source. Checks stay proposed until they run.')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'High Contrast' })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Paste a video.');
+  it('renders a labelled carousel region and is mounted on the Home page', () => {
+    render(<DailyVideoCarousel />);
     expect(screen.getByRole('region', { name: 'Latest videos in tech, business and AI' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Tech. Business. AI.');
+    const home = readFileSync(join(process.cwd(), 'src/app/page.tsx'), 'utf8');
+    expect(home).toContain("import DailyVideoCarousel from '@/components/home/DailyVideoCarousel'");
+    expect(home).toContain('<DailyVideoCarousel />');
+    expect(home).toContain('<Nav showContrastToggle={false} />');
+    expect(home).not.toContain('UVAI builds a hashed Video Pack in front of you');
+    expect(home).not.toContain('Transcript quality varies by source. Checks stay proposed until they run.');
   });
 
   it('loads only one privacy-enhanced embed after an explicit play action', () => {

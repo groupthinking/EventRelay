@@ -32,6 +32,7 @@ import {
   type VideoPackStackTool,
 } from '@/lib/video-pack-types';
 import {
+  planShardManifest,
   validateShardManifest,
   VIDEO_PACK_VIDEO_MODEL,
   type ShardManifest,
@@ -131,6 +132,8 @@ export interface ExtractedVideoPackSpec {
   spec_json_salvaged?: boolean;
   /** Gate 2 transcript-team evidence (caption chunks analyzed in parallel). */
   transcript_evidence?: TranscriptChunkEvidence[];
+  /** Native captions attached, or none after the watch-page and optional Supadata lookup. */
+  caption_outcome?: 'captions_attached' | 'captions_missing';
   grounded_spec?: GroundedSpecExtraction;
   transcript: {
     language: string | null;
@@ -173,7 +176,9 @@ function untrustedChapterHints(metadata: YouTubeMetadata | null): string {
 }
 
 function shouldUseAgenticVideoExtract(durationSeconds: number | null): durationSeconds is number {
+  const enabled = process.env.EXTRACT_LONG_VIDEO_AGENTIC === '1';
   return (
+    enabled &&
     durationSeconds !== null &&
     durationSeconds >= VIDEO_PACK_CHUNKED_EXTRACT_MIN_DURATION_SECONDS
   );
@@ -861,14 +866,19 @@ async function enrichSpecWithTranscriptTeam(
   spec: ExtractedVideoPackSpec,
   captionsPromise: Promise<FetchedCaptions | null>,
   videoId: string,
-  analyzeChunk: AnalyzeTranscriptChunk,
+  analyzeChunk: AnalyzeTranscriptChunk | null,
 ): Promise<ExtractedVideoPackSpec> {
   const captions = await captionsPromise.catch(() => null);
-  if (!captions) return spec;
+  if (!captions) {
+    spec.caption_outcome = 'captions_missing';
+    return spec;
+  }
+  spec.caption_outcome = 'captions_attached';
   spec.transcript.segments = backfillTranscriptSegments(spec.transcript.segments, captions.segments);
   if (!spec.transcript.full_text.trim()) {
     spec.transcript.full_text = captions.transcript;
   }
+  if (!analyzeChunk) return spec;
   const chunks = chunkTranscriptSegments(captions.segments);
   spec.transcript_evidence = await mapWithBoundedConcurrency(
     chunks,
@@ -894,7 +904,7 @@ async function finishConsolidatedSpec(
   metadata: YouTubeMetadata | null,
   videoId: string,
   captionsPromise: Promise<FetchedCaptions | null>,
-  analyzeChunk: AnalyzeTranscriptChunk,
+  analyzeChunk: AnalyzeTranscriptChunk | null,
 ): Promise<ExtractedVideoPackSpec> {
   const merged = mergeSectionVideoPackSpecs(specs) as ExtractedVideoPackSpec;
   const structured = ensureStructuredPackSections(merged, metadata);
@@ -916,7 +926,7 @@ async function finishConsolidatedSpec(
     transcriptEvidence: withEvidence.transcript_evidence,
     durationSeconds: metadata?.durationSeconds ?? null,
     sandboxBuild: false,
-  });
+  }, analyzeChunk ? {} : { decide: async () => null });
   const codeSnippets =
     consolidated.app.ok === 0
       ? consolidated.tree.code_snippets.filter(
@@ -949,6 +959,8 @@ export async function extractVideoPackSpec(
     fetchCaptions?: FetchCaptions;
     analyzeTranscriptChunk?: AnalyzeTranscriptChunk;
     clipProbe?: ClipProbe;
+    /** Opt-in benchmark cap on native direct-model requests. No auxiliary paid paths. */
+    maxModelDispatches?: number;
   } = {},
 ): Promise<ExtractedVideoPackSpec> {
   const hasKey = deps.hasDirectGoogleKey ?? hasDirectGoogleKey;
@@ -956,11 +968,20 @@ export async function extractVideoPackSpec(
     throw new VideoPackExtractError(DIRECT_KEY_MISSING_ERROR);
   }
 
-  // Captions fetch starts immediately and races the model path (independent I/O).
-  const captionsPromise = fetchCaptionsOnce(input.sourceUrl, 'en', deps.fetchCaptions).catch(
-    () => null,
-  );
-  const analyzeChunk = deps.analyzeTranscriptChunk ?? analyzeTranscriptChunkWithGateway;
+  const maxModelDispatches = deps.maxModelDispatches;
+  if (
+    maxModelDispatches !== undefined &&
+    (!Number.isInteger(maxModelDispatches) || maxModelDispatches < 1)
+  ) {
+    throw new VideoPackExtractError('maxModelDispatches must be a positive integer');
+  }
+  const capped = maxModelDispatches !== undefined;
+  // In capped runs, skip the default caption path because it may use a paid
+  // proxy or provider. Trusted fixture captions can still be backfilled locally.
+  const captionsPromise = capped && !deps.fetchCaptions
+    ? Promise.resolve(null)
+    : fetchCaptionsOnce(input.sourceUrl, 'en', deps.fetchCaptions).catch(() => null);
+  const analyzeChunk = capped ? null : (deps.analyzeTranscriptChunk ?? analyzeTranscriptChunkWithGateway);
 
   const sourcePreflight = await preflightYouTubeVideoSource(input.sourceUrl);
   if (sourcePreflight === 'not_found') {
@@ -969,20 +990,34 @@ export async function extractVideoPackSpec(
       'HOSTED_PACK_SOURCE_NOT_FOUND',
     );
   }
-
-  const runVideoInteraction = deps.runVideoInteraction ?? runShardVideoInteraction;
+  const runVideoInteractionBase = deps.runVideoInteraction ??
+    (maxModelDispatches === undefined
+      ? runShardVideoInteraction
+      : (call: ShardVideoCall) => runShardVideoInteraction(call, { singleRequest: true }));
+  const runVideoInteraction =
+    maxModelDispatches !== undefined
+      ? (() => {
+          let dispatchCount = 0;
+          return async (call: ShardVideoCall) => {
+            if (dispatchCount >= maxModelDispatches) {
+              throw new VideoPackExtractError(
+                `benchmark attempt limit reached at ${maxModelDispatches} dispatches`,
+              );
+            }
+            dispatchCount += 1;
+            return runVideoInteractionBase(call);
+          };
+        })()
+      : runVideoInteractionBase;
   const metadata = await fetchYouTubeMetadata(input.sourceUrl).catch(() => null);
   // Live Jev is off, no secret, a null decision, OR a stop decision all keep
   // today's deterministic manifest — stop is a skip, not an abort, so extract
   // proceeds and Interactions may run. Every other action uses the returned
   // manifest; ok stays with validateShardManifest (the sole 0/1 gate).
-  const planned = await planShardsWithJev(
-    input.videoId,
-    input.sourceUrl,
-    metadata,
-    metadata?.durationSeconds ?? null,
-  );
-  const manifest = planned.manifest;
+  const duration = metadata?.durationSeconds ?? null;
+  const manifest = capped
+    ? planShardManifest(input.videoId, input.sourceUrl, metadata, duration)
+    : (await planShardsWithJev(input.videoId, input.sourceUrl, metadata, duration)).manifest;
   if (!manifest) {
     throw new VideoPackExtractError('Shard manifest unavailable for extract.');
   }

@@ -62,14 +62,27 @@ export interface AgenticShardVideoBlock {
 
 export type ShardVideoBlock = StaticShardVideoBlock | AgenticShardVideoBlock;
 
-export interface ShardTextBlock {
+/** Nested TextContent inside a user_input step (`@google/genai` TextContent). */
+export interface ShardPromptTextContent {
   type: 'text';
   text: string;
 }
 
+/**
+ * One Interactions API v1 user turn.
+ *
+ * Top-level `type: 'text'` Content siblings are rejected by v1
+ * (`input[n].type` must be `user_input`). Video + prompt text live in
+ * `content`. Matches `@google/genai` `UserInputStep` (^3.6.1).
+ */
+export interface ShardUserInputBlock {
+  type: 'user_input';
+  content: Array<ShardVideoBlock | ShardPromptTextContent>;
+}
+
 export interface ShardInteractionCreateParams {
   model: string;
-  input: Array<ShardVideoBlock | ShardTextBlock>;
+  input: ShardUserInputBlock[];
   generation_config?: { thinking_level: typeof AGENTIC_VIDEO_THINKING_LEVEL };
 }
 
@@ -145,14 +158,8 @@ export function resolveShardFps(fps: number | undefined): number {
   return fps;
 }
 
-export function buildShardInteractionInput(
-  call: ShardVideoCall,
-): Array<ShardVideoBlock | ShardTextBlock> {
+export function buildShardInteractionInput(call: ShardVideoCall): ShardUserInputBlock[] {
   assertValidRange(call);
-  const text: ShardTextBlock = {
-    type: 'text',
-    text: `${call.systemInstruction}\n\n${call.sectionPrompt}`,
-  };
   const processing = resolveVideoProcessing(call.processing);
   const video: ShardVideoBlock =
     processing === 'agentic'
@@ -173,7 +180,12 @@ export function buildShardInteractionInput(
             fps: resolveShardFps(call.fps),
           },
         };
-  return [video, text];
+  const prompt: ShardPromptTextContent = {
+    type: 'text',
+    text: `${call.systemInstruction}\n\n${call.sectionPrompt}`,
+  };
+  // Single user_input step: Array<Step> for InteractionsInput (v1).
+  return [{ type: 'user_input', content: [video, prompt] }];
 }
 
 /** Model, input, and — for the agentic call only — thinking level high. */
@@ -193,7 +205,7 @@ export function buildShardInteractionCreateParams(
 
 let memoizedClient: GoogleGenAI | null = null;
 
-function defaultClient(apiKey: string): InteractionsClient {
+function defaultClient(apiKey: string, singleRequest: boolean): InteractionsClient {
   if (!memoizedClient) {
     memoizedClient = new GoogleGenAI({ apiKey });
   }
@@ -208,7 +220,17 @@ function defaultClient(apiKey: string): InteractionsClient {
             ? { generation_config: params.generation_config }
             : {}),
           stream: false,
-        });
+          ...(singleRequest ? { automatic_continuation: false } : {}),
+        }, singleRequest ? {
+          maxRetries: 0,
+          fetch_options: { redirect: 'error' },
+        } : undefined);
+        // Partial output must not become a completed benchmark artifact.
+        if (singleRequest && (
+          interaction.status === 'requires_continuation' || interaction.continuation_token
+        )) {
+          throw new Error('Capped video interaction requires continuation; refusing a second HTTP request');
+        }
         return { output_text: interaction.output_text, id: interaction.id };
       },
     },
@@ -221,10 +243,10 @@ function defaultClient(apiKey: string): InteractionsClient {
  */
 export async function runShardVideoInteraction(
   call: ShardVideoCall,
-  deps: { client?: InteractionsClient; apiKey?: string } = {},
+  deps: { client?: InteractionsClient; apiKey?: string; singleRequest?: boolean } = {},
 ): Promise<ShardVideoResult> {
   assertValidRange(call);
-  const client = deps.client ?? defaultClient(resolveDirectGoogleKey());
+  const client = deps.client ?? defaultClient(resolveDirectGoogleKey(), deps.singleRequest === true);
   const interaction = await client.interactions.create(buildShardInteractionCreateParams(call));
   const text = typeof interaction.output_text === 'string' ? interaction.output_text : '';
   if (text.trim().length === 0) {

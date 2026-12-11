@@ -47,17 +47,36 @@ describe('secondsToOffset', () => {
 });
 
 describe('buildShardInteractionInput', () => {
-  it('emits a static-clipped video block plus the prompts', () => {
+  it('emits one v1 user_input step wrapping the static video and prompts', () => {
     const input = buildShardInteractionInput(CALL);
-    expect(input).toHaveLength(2);
-    const [video, text] = input;
+    expect(input).toHaveLength(1);
+    const [turn] = input;
+    expect(turn.type).toBe('user_input');
+    expect(turn.content).toHaveLength(2);
+    const [video, prompt] = turn.content;
     expect(video).toEqual({
       type: 'video',
       uri: CALL.sourceUrl,
       mime_type: 'video/mp4',
       processing: { type: 'static', start_offset: '0s', end_offset: '180s', fps: 1 },
     });
-    expect(text).toEqual({ type: 'text', text: 'SYSTEM\n\nPROMPT' });
+    // Nested TextContent keeps type:text; the top-level step is user_input.
+    expect(prompt).toEqual({ type: 'text', text: 'SYSTEM\n\nPROMPT' });
+  });
+
+  it('never returns a top-level type:text input step (v1 regression)', () => {
+    const input = buildShardInteractionInput(CALL);
+    expect(input).toHaveLength(1);
+    // Production 400: "The value 'text' is not supported for 'input[1].type' in v1"
+    for (const step of input) {
+      expect(step.type).toBe('user_input');
+      expect(step.type).not.toBe('text');
+    }
+    const topLevelTypes = input.map((step) => step.type);
+    expect(topLevelTypes).not.toContain('text');
+    expect(JSON.stringify(input)).toContain('"type":"user_input"');
+    // Nested prompt TextContent may use type:text inside content[] only.
+    expect(input[0]?.content.some((part) => part.type === 'text')).toBe(true);
   });
 
   it('refuses to build input for an invalid range (no full-video fallback)', () => {
@@ -77,7 +96,8 @@ describe('runShardVideoInteraction', () => {
     expect(result).toEqual({ text: '{"ok":true}', interactionId: 'int_1' });
     const params = client.seen[0] as { model: string; input: unknown[] };
     expect(params.model).toBe('gemini-3.8-flash');
-    expect(params.input).toHaveLength(2);
+    expect(params.input).toHaveLength(1);
+    expect(params.input[0]).toMatchObject({ type: 'user_input' });
   });
 
   it('fails closed on empty model output', async () => {
@@ -140,10 +160,10 @@ describe('shard sink source + fps boundary (#2214)', () => {
   });
 
   it('keeps fps 1 by default and passes a valid explicit fps through', () => {
-    const [video] = buildShardInteractionInput(CALL);
-    expect(video).toMatchObject({ processing: { fps: 1 } });
+    const [turn] = buildShardInteractionInput(CALL);
+    expect(turn.content[0]).toMatchObject({ processing: { fps: 1 } });
     const [explicit] = buildShardInteractionInput({ ...CALL, fps: 0.5 });
-    expect(explicit).toMatchObject({ processing: { fps: 0.5 } });
+    expect(explicit.content[0]).toMatchObject({ processing: { fps: 0.5 } });
   });
 });
 
@@ -161,20 +181,24 @@ describe('agentic long-video input', () => {
     expect(params.model).toBe('gemini-3.8-flash');
     expect(params.generation_config).toEqual({ thinking_level: AGENTIC_VIDEO_THINKING_LEVEL });
     expect(AGENTIC_VIDEO_THINKING_LEVEL).toBe('high');
-    expect(params.input[0]).toEqual({
+    expect(params.input).toHaveLength(1);
+    expect(params.input[0]?.type).toBe('user_input');
+    expect(params.input[0]?.content[0]).toEqual({
       type: 'video',
       uri: longCall.sourceUrl,
       mime_type: 'video/mp4',
       processing: 'agentic',
     });
-    expect(JSON.stringify(params.input[0])).not.toMatch(/fps|start_offset|end_offset/);
+    expect(JSON.stringify(params.input[0]?.content[0])).not.toMatch(/fps|start_offset|end_offset/);
+    expect(params.input[0]?.content[1]).toEqual({ type: 'text', text: 'SYSTEM\n\nPROMPT' });
   });
 
   it('keeps a short call on the static object and the same model', () => {
     const params = buildShardInteractionCreateParams(CALL);
     expect(params.model).toBe('gemini-3.8-flash');
     expect(params.generation_config).toBeUndefined();
-    expect(params.input[0]).toEqual({
+    expect(params.input[0]?.type).toBe('user_input');
+    expect(params.input[0]?.content[0]).toEqual({
       type: 'video',
       uri: CALL.sourceUrl,
       mime_type: 'video/mp4',

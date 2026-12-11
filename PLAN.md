@@ -1,24 +1,24 @@
-# TASK: Clean obsolete unused surface (scripts / infra / dead tests)
+# TASK: Redesign video-to-code multipass flowchart
 
 ## 1. Goal & Scope
-* **Objective:** Remove obsolete unused leftovers that must not be wired into the live UVAI ship path (Origin G.A.T.E. / Video Pack / Studio), and relocate the one live dependency (`knowledge_base`) out of `scripts/`.
-* **Context:** Nightly audit + follow-up confirmed Fly deploy, empty autonomous-video stage runners, broken nightly audit stubs, Ray K8s manifests, and deleted-backend verify/load probes should not be used.
-* **Scope:** Completed as listed below. Kept `src/uvai/ml/**`, `apps/backend`, SDK mock tests.
+* **Objective:** Replace the linear CapabilityRouter → AlwaysOn_Core / Conditional_Packs → Formalize_Gates flowchart with the hardened multi-pass agentic architecture already embodied in AgentGraph, Studio agent graph, and the harness decoupling spec.
+* **Context:** SOP evaluation proposed stage-gated packs; the linear router diagram understated fork-join, evaluator-optimizer loops, brain/sandbox decoupling, and grind guards.
+* **Scope:** Documentation only under `docs/architecture/`. No runtime code changes.
+ * *Initial check:* Extend [docs/architecture/HARNESS_DECOUPLING_SPEC.md](docs/architecture/HARNESS_DECOUPLING_SPEC.md); do not resurrect archived VideoToCodeSDK research as a product root.
 
 ## 2. Execution Plan
-- [x] Delete Fly / nightly / autonomous-video / Ray K8s / dead probes
-- [x] Relocate knowledge_base and fix importer
-- [x] Retarget e2e redirect assertions
-- [x] Update CHANGELOG + workflow README / emergency-stop / AGENTS.md
-- [x] Verify, commit, push, open PR
+- [x] Branch from `origin/main`
+- [x] Author `docs/architecture/VIDEO_TO_CODE_MULTIPASS.md` with Mermaid (no style colors)
+- [x] Map passes to existing code: `studio-agent-graph.ts`, `agent_graph.py`, Linked SOP, harness grind guard
+- [x] Cross-link from `HARNESS_DECOUPLING_SPEC.md`
+- [x] Commit, push, open PR (#2911)
 
 ## 3. Definition of Done (Success Verification)
-* **Expected Outcome:** Dead surfaces gone; knowledge_base importable from `agents.knowledge_base`; e2e asserts redirect contract.
-* **Verification Method:** `rg` for deleted paths; focused pytest import + unit tests.
-* **Proof Artifact:** `PYTHONPATH=src` knowledge_base + MCP call OK; `pytest tests/unit/test_mcp_routed_false_success_2168.py` → 23 passed.
+* **Expected Outcome:** One canonical flowchart doc that shows multi-pass ingest → safety route → intent/packs → generate → self-correct → handoff, with brain/sandbox and grind-guard escalations.
+* **Verification Method:** Diff review; Mermaid parses without reserved-ID / style violations; every node cites a real module or SOP policy.
+* **Proof Artifact:** https://github.com/groupthinking/EventRelay/pull/2911 (Closes #2912)
 
 ## 4. Post-Task Reflection
-* **What was done:** Deleted obsolete Fly/nightly/autonomous-video/Ray-K8s/dead-backend probe surfaces; moved knowledge_base into `src/agents/`; retargeted e2e redirects.
-* **Why it was needed:** Leftovers implied a parallel product/deploy path that is not authorized and confused CI/docs.
-* **How it was tested:** Import/call check for relocated KB; 23 focused MCP unit tests passed.
-* **CI note:** PR body includes `Closes #2455` for the require-issue-closer gate.
+* **What was done:** Added canonical multipass flowchart; retired linear CapabilityRouter diagram as primary.
+* **Why it was needed:** Linear AlwaysOn/Conditional split hid fork-join ingest, safety router, evaluator-optimizer, brain/sandbox, and grind guards already in AgentGraph + harness spec.
+* **How it was tested:** Cross-checked node IDs against `studio-agent-graph.ts` / `agent_graph.py` / Linked SOP / harness states; Mermaid avoids style colors and reserved subgraph pitfalls.

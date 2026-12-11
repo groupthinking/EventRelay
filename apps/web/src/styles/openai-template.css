@@ -1,17 +1,5 @@
-/* Webflow University-inspired workspace tokens: #080808 obsidian canvas, #363636 hairlines, #146ef5 blue accent. */
+/* Shared semantic states and light theme. Base tokens live in globals.css. */
 :root {
-  --uvai-bg: #080808;
-  --uvai-surface: #111111;
-  --uvai-surface-warm: #181818;
-  --uvai-border: #2a2a2a;
-  --uvai-border-strong: #363636;
-  --uvai-ink: #ffffff;
-  --uvai-ink-soft: #ababab;
-  --uvai-ink-faint: #787878;
-  --uvai-accent: #146ef5;
-  --uvai-accent-hover: #0d5bd9;
-  --uvai-accent-soft: rgba(20, 110, 245, 0.14);
-  --uvai-accent-ink: #4d94ff;
   --uvai-warn-ink: #fcd34d;
   --uvai-warn-bg: rgba(245, 158, 11, 0.12);
   --uvai-warn-border: rgba(245, 158, 11, 0.38);
@@ -35,10 +23,11 @@
   --uvai-ink: #171717;
   --uvai-ink-soft: #525252;
   --uvai-ink-faint: #737373;
-  --uvai-accent: #146ef5;
-  --uvai-accent-hover: #0d5bd9;
-  --uvai-accent-soft: rgba(20, 110, 245, 0.1);
-  --uvai-accent-ink: #0d5bd9;
+  --uvai-accent: #0f766e;
+  --uvai-accent-hover: #115e59;
+  --uvai-accent-soft: rgba(15, 118, 110, 0.1);
+  --uvai-accent-ink: #0f766e;
+  --uvai-on-accent: #ffffff;
   --uvai-warn-ink: #92400e;
   --uvai-warn-bg: #fffbeb;
   --uvai-warn-border: #d97706;
@@ -66,7 +55,7 @@ h1, h2, h3, .font-display { font-family: var(--font-body), sans-serif; font-weig
 .template-source-input .uvai-input { border: 0; box-shadow: none; background: transparent; padding: 8px 4px; font-size: 13px; color: var(--uvai-ink); }
 .template-source-input .uvai-input:focus { outline: none; box-shadow: none; }
 .template-source-icon { color: var(--uvai-ink-faint); flex-shrink: 0; margin-left: 6px; }
-.template-send { height: 36px; width: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 0; background: var(--uvai-accent); color: #ffffff; cursor: pointer; flex-shrink: 0; transition: background 150ms ease; }
+.template-send { height: 36px; width: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 0; background: var(--uvai-accent); color: var(--uvai-on-accent); cursor: pointer; flex-shrink: 0; transition: background 150ms ease; }
 .template-send:hover:not(:disabled) { background: var(--uvai-accent-hover); }
 .template-send:disabled { background: var(--uvai-border-strong); color: var(--uvai-ink-faint); cursor: not-allowed; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--uvai-accent); outline-offset: 3px; }
@@ -79,7 +68,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--uvai-accent); o
 .template-studio-shell .uvai-chat-assistant { background: var(--uvai-surface); border: 1px solid var(--uvai-border-strong); color: var(--uvai-ink-soft); border-radius: 8px; box-shadow: none; padding: 10px 14px; }
 .template-chat-welcome { padding: 0; }
 .template-pane-tabs { display: none; }
-@media (max-width: 900px) {
+/* Mobile single-pane dock — keep aligned with Hybrid D shell (<=679px). */
+@media (max-width: 679px) {
   .template-pane-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--uvai-border-strong); background: var(--uvai-surface); }
   .template-pane-tabs button { flex: 1; border-radius: 6px; font-size: 12px; padding: 9px 4px; color: var(--uvai-ink-soft); background: transparent; }
   .template-pane-tabs button[aria-selected='true'] { background: var(--uvai-accent); color: #ffffff; }
