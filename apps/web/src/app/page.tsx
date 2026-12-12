@@ -6,6 +6,7 @@ import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import HomePasteForm from '@/components/home/HomePasteForm';
 import ProductJsonLd from '@/components/ProductJsonLd';
+import DailyVideoCarousel from '@/components/home/DailyVideoCarousel';
 import '@/styles/home-simple.css';
 
 export const metadata: Metadata = {
@@ -36,6 +37,8 @@ export default function HomePage() {
             Transcript quality varies by source. Tasks are proposals, not completed work.
           </p>
         </section>
+
+        <DailyVideoCarousel />
 
         <figure className="home-output-preview" aria-label="Studio sample output">
           <div className="home-preview-heading">

@@ -35,7 +35,7 @@ jobs:
           python-version: '3.12'
       - name: Select the setup-python interpreter
         run: python3 -c 'import sys; print(f"RECONSTRUCTION_PYTHON={sys.executable}")' >> "$GITHUB_ENV"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -47,7 +47,15 @@ jobs:
         id: browser
         run: npm exec --workspace apps/web -- playwright install --with-deps chromium
       - name: Select the workspace Playwright browser
-        run: node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'RECONSTRUCTION_CHROMIUM=' + require('./apps/web/node_modules/playwright').chromium.executablePath() + '\n')"
+        run: |
+          node <<'NODE'
+          const { appendFileSync } = require('node:fs');
+          const { createRequire } = require('node:module');
+          const { resolve } = require('node:path');
+          const requireWorkspace = createRequire(resolve('apps/web/package.json'));
+          const { chromium } = requireWorkspace('playwright');
+          appendFileSync(process.env.GITHUB_ENV, 'RECONSTRUCTION_CHROMIUM=' + chromium.executablePath() + '\n');
+          NODE
       - name: Type-check the reconstruction boundary
         id: types
         run: npm exec -- tsc -p scripts/video-reconstruction/tsconfig.json
