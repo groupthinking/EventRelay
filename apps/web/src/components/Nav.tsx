@@ -24,6 +24,7 @@ interface NavProps {
   rightSlot?: React.ReactNode;
   subtitle?: React.ReactNode;
   fixed?: boolean;
+  showContrastToggle?: boolean;
   /** 'topbar' (default) or the Webflow floating 'rail'. */
   variant?: 'topbar' | 'rail';
   /** Collapse the floating rail to its 56px icon dock initially. */
@@ -99,7 +100,7 @@ function useRootThemeState() {
  * Webflow-style utility bar: Light/Dark, High Contrast, and (rail only) the
  * keyboard hint. Compact mode drops the hint cell for the top bar.
  */
-export function ThemeBar({ compact }: { compact: boolean }) {
+export function ThemeBar({ compact, showContrastToggle = true }: { compact: boolean; showContrastToggle?: boolean }) {
   const { lightMode, highContrast, toggleTheme, toggleContrast } = useRootThemeState();
   const themeLabel = lightMode ? 'Switch to dark mode' : 'Switch to light mode';
 
@@ -115,16 +116,18 @@ export function ThemeBar({ compact }: { compact: boolean }) {
         {lightMode ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
         <span className="uvai-rail-label" aria-hidden="true">{lightMode ? 'Dark' : 'Light'}</span>
       </button>
-      <button
-        type="button"
-        onClick={toggleContrast}
-        aria-pressed={highContrast}
-        title="Toggle high contrast"
-        className="uvai-theme-cell"
-      >
-        <Contrast className="h-4 w-4" aria-hidden="true" />
-        <span className="uvai-rail-label">High Contrast</span>
-      </button>
+      {showContrastToggle && (
+        <button
+          type="button"
+          onClick={toggleContrast}
+          aria-pressed={highContrast}
+          title="Toggle high contrast"
+          className="uvai-theme-cell"
+        >
+          <Contrast className="h-4 w-4" aria-hidden="true" />
+          <span className="uvai-rail-label">High Contrast</span>
+        </button>
+      )}
       {!compact && (
         <span className="uvai-theme-cell uvai-theme-hint" title="Toggle sidebar">
           <kbd aria-hidden="true">⌘/</kbd>
@@ -284,6 +287,7 @@ export default function Nav({
   rightSlot,
   subtitle,
   fixed = false,
+  showContrastToggle = true,
   variant = 'topbar',
   defaultCollapsed = false,
 }: NavProps) {
@@ -352,7 +356,7 @@ export default function Nav({
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-        <ThemeBar compact />
+        <ThemeBar compact showContrastToggle={showContrastToggle} />
         {rightSlot || (
           <Link href="/pricing" className="uvai-btn uvai-btn-primary whitespace-nowrap !py-2 !px-3.5 sm:!px-4 lg:!px-5 text-xs sm:text-sm">
             Get Pro

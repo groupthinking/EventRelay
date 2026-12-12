@@ -35,6 +35,9 @@ describe('DailyVideoCarousel', () => {
     const home = readFileSync(join(process.cwd(), 'src/app/page.tsx'), 'utf8');
     expect(home).toContain("import DailyVideoCarousel from '@/components/home/DailyVideoCarousel'");
     expect(home).toContain('<DailyVideoCarousel />');
+    expect(home).toContain('<Nav showContrastToggle={false} />');
+    expect(home).not.toContain('UVAI builds a hashed Video Pack in front of you');
+    expect(home).not.toContain('Transcript quality varies by source. Checks stay proposed until they run.');
   });
 
   it('loads only one privacy-enhanced embed after an explicit play action', () => {

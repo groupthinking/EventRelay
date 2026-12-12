@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import HomePasteForm from '@/components/home/HomePasteForm';
@@ -18,7 +17,7 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
-      <Nav />
+      <Nav showContrastToggle={false} />
       <main className="home-simple">
         <section className="home-simple-hero" aria-labelledby="home-heading">
           <p className="uvai-label">Watch less. Put more into practice.</p>
@@ -28,9 +27,6 @@ export default function HomePage() {
             Export what you want to build.
           </p>
           <HomePasteForm />
-          <Link href="/studio?sample=1" className="home-sample-link">
-            Try a real sample <ArrowRight size={16} aria-hidden="true" />
-          </Link>
           <p className="home-simple-note">
             Transcript quality varies by source. Tasks are proposals, not completed work.
           </p>
