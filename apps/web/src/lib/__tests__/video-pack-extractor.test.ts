@@ -654,6 +654,67 @@ describe('extractVideoPackSpec', () => {
     expect(outbound).toBe(1);
   });
 
+  it('enforces the one-dispatch benchmark through the installed SDK', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('GEMINI_API_KEY', 'offline-benchmark-key');
+    vi.stubEnv('GOOGLE_GENAI_USE_VERTEXAI', 'false');
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname !== 'generativelanguage.googleapis.com' ||
+          !url.pathname.endsWith('/interactions') ||
+          (init?.method ?? (input instanceof Request ? input.method : 'GET')) !== 'POST') {
+        throw new Error('External network forbidden in benchmark test');
+      }
+      return new Response(JSON.stringify({
+        error: { code: 503, message: 'Offline provider temporarily unavailable' },
+      }), { status: 503, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const rejected = expect(extractVideoPackSpec(
+        { sourceUrl: SOURCE_URL, videoId: CANON },
+        { maxModelDispatches: 1 },
+      )).rejects.toThrow(/temporarily unavailable|benchmark attempt limit/i);
+      await vi.runAllTimersAsync();
+      await rejected;
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps benchmark caption backfill local and skips auxiliary model calls', async () => {
+    process.env.GEMINI_API_KEY = 'test-direct-key';
+    const decide = vi.spyOn(videoPackExtractJev, 'decideExtractNext').mockResolvedValue(null);
+    const plan = vi.spyOn(videoPackExtractJev, 'planShardsWithJev');
+    const runVideo = vi.fn<ShardVideoInteractionRunner>(async () => ({
+      text: JSON.stringify(SPEC_JSON), interactionId: 'offline-benchmark',
+    }));
+    const analyzeTranscriptChunk = vi.fn(async () => {
+      throw new Error('Capped benchmark must never invoke a transcript model');
+    });
+    const text = 'Synthetic caption text long enough to enter transcript enrichment.';
+    const spec = await extractVideoPackSpec(
+      { sourceUrl: SOURCE_URL, videoId: CANON },
+      {
+        runVideoInteraction: runVideo,
+        maxModelDispatches: 1,
+        fetchCaptions: async () => ({
+          transcript: text, segments: [{ text, start: 0, duration: 3 }], source: 'captions',
+        }),
+        analyzeTranscriptChunk,
+      },
+    );
+    expect(spec.caption_outcome).toBe('captions_attached');
+    expect(spec.transcript_evidence).toBeUndefined();
+    expect(runVideo).toHaveBeenCalledTimes(1);
+    expect(plan).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+    expect(analyzeTranscriptChunk).not.toHaveBeenCalled();
+  });
+
   it('pins the extract attempt budget at one call plus four retries', () => {
     expect(VIDEO_PACK_EXTRACT_MAX_ATTEMPTS).toBe(5);
   });

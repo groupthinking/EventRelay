@@ -32,6 +32,7 @@ import {
   type VideoPackStackTool,
 } from '@/lib/video-pack-types';
 import {
+  planShardManifest,
   validateShardManifest,
   VIDEO_PACK_VIDEO_MODEL,
   type ShardManifest,
@@ -865,7 +866,7 @@ async function enrichSpecWithTranscriptTeam(
   spec: ExtractedVideoPackSpec,
   captionsPromise: Promise<FetchedCaptions | null>,
   videoId: string,
-  analyzeChunk: AnalyzeTranscriptChunk,
+  analyzeChunk: AnalyzeTranscriptChunk | null,
 ): Promise<ExtractedVideoPackSpec> {
   const captions = await captionsPromise.catch(() => null);
   if (!captions) {
@@ -877,6 +878,7 @@ async function enrichSpecWithTranscriptTeam(
   if (!spec.transcript.full_text.trim()) {
     spec.transcript.full_text = captions.transcript;
   }
+  if (!analyzeChunk) return spec;
   const chunks = chunkTranscriptSegments(captions.segments);
   spec.transcript_evidence = await mapWithBoundedConcurrency(
     chunks,
@@ -902,7 +904,7 @@ async function finishConsolidatedSpec(
   metadata: YouTubeMetadata | null,
   videoId: string,
   captionsPromise: Promise<FetchedCaptions | null>,
-  analyzeChunk: AnalyzeTranscriptChunk,
+  analyzeChunk: AnalyzeTranscriptChunk | null,
 ): Promise<ExtractedVideoPackSpec> {
   const merged = mergeSectionVideoPackSpecs(specs) as ExtractedVideoPackSpec;
   const structured = ensureStructuredPackSections(merged, metadata);
@@ -924,7 +926,7 @@ async function finishConsolidatedSpec(
     transcriptEvidence: withEvidence.transcript_evidence,
     durationSeconds: metadata?.durationSeconds ?? null,
     sandboxBuild: false,
-  });
+  }, analyzeChunk ? {} : { decide: async () => null });
   const codeSnippets =
     consolidated.app.ok === 0
       ? consolidated.tree.code_snippets.filter(
@@ -957,26 +959,13 @@ export async function extractVideoPackSpec(
     fetchCaptions?: FetchCaptions;
     analyzeTranscriptChunk?: AnalyzeTranscriptChunk;
     clipProbe?: ClipProbe;
+    /** Opt-in benchmark cap on native direct-model requests. No auxiliary paid paths. */
     maxModelDispatches?: number;
   } = {},
 ): Promise<ExtractedVideoPackSpec> {
   const hasKey = deps.hasDirectGoogleKey ?? hasDirectGoogleKey;
   if (!hasKey()) {
     throw new VideoPackExtractError(DIRECT_KEY_MISSING_ERROR);
-  }
-
-  // Captions fetch starts immediately and races the model path (independent I/O).
-  const captionsPromise = fetchCaptionsOnce(input.sourceUrl, 'en', deps.fetchCaptions).catch(
-    () => null,
-  );
-  const analyzeChunk = deps.analyzeTranscriptChunk ?? analyzeTranscriptChunkWithGateway;
-
-  const sourcePreflight = await preflightYouTubeVideoSource(input.sourceUrl);
-  if (sourcePreflight === 'not_found') {
-    throw new VideoPackExtractError(
-      VIDEO_PACK_SOURCE_UNAVAILABLE_MESSAGE,
-      'HOSTED_PACK_SOURCE_NOT_FOUND',
-    );
   }
 
   const maxModelDispatches = deps.maxModelDispatches;
@@ -986,7 +975,25 @@ export async function extractVideoPackSpec(
   ) {
     throw new VideoPackExtractError('maxModelDispatches must be a positive integer');
   }
-  const runVideoInteractionBase = deps.runVideoInteraction ?? runShardVideoInteraction;
+  const capped = maxModelDispatches !== undefined;
+  // In capped runs, skip the default caption path because it may use a paid
+  // proxy or provider. Trusted fixture captions can still be backfilled locally.
+  const captionsPromise = capped && !deps.fetchCaptions
+    ? Promise.resolve(null)
+    : fetchCaptionsOnce(input.sourceUrl, 'en', deps.fetchCaptions).catch(() => null);
+  const analyzeChunk = capped ? null : (deps.analyzeTranscriptChunk ?? analyzeTranscriptChunkWithGateway);
+
+  const sourcePreflight = await preflightYouTubeVideoSource(input.sourceUrl);
+  if (sourcePreflight === 'not_found') {
+    throw new VideoPackExtractError(
+      VIDEO_PACK_SOURCE_UNAVAILABLE_MESSAGE,
+      'HOSTED_PACK_SOURCE_NOT_FOUND',
+    );
+  }
+  const runVideoInteractionBase = deps.runVideoInteraction ??
+    (maxModelDispatches === undefined
+      ? runShardVideoInteraction
+      : (call: ShardVideoCall) => runShardVideoInteraction(call, { singleRequest: true }));
   const runVideoInteraction =
     maxModelDispatches !== undefined
       ? (() => {
@@ -1007,13 +1014,10 @@ export async function extractVideoPackSpec(
   // today's deterministic manifest — stop is a skip, not an abort, so extract
   // proceeds and Interactions may run. Every other action uses the returned
   // manifest; ok stays with validateShardManifest (the sole 0/1 gate).
-  const planned = await planShardsWithJev(
-    input.videoId,
-    input.sourceUrl,
-    metadata,
-    metadata?.durationSeconds ?? null,
-  );
-  const manifest = planned.manifest;
+  const duration = metadata?.durationSeconds ?? null;
+  const manifest = capped
+    ? planShardManifest(input.videoId, input.sourceUrl, metadata, duration)
+    : (await planShardsWithJev(input.videoId, input.sourceUrl, metadata, duration)).manifest;
   if (!manifest) {
     throw new VideoPackExtractError('Shard manifest unavailable for extract.');
   }
