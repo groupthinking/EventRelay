@@ -205,7 +205,7 @@ export function buildShardInteractionCreateParams(
 
 let memoizedClient: GoogleGenAI | null = null;
 
-function defaultClient(apiKey: string): InteractionsClient {
+function defaultClient(apiKey: string, singleRequest: boolean): InteractionsClient {
   if (!memoizedClient) {
     memoizedClient = new GoogleGenAI({ apiKey });
   }
@@ -220,7 +220,17 @@ function defaultClient(apiKey: string): InteractionsClient {
             ? { generation_config: params.generation_config }
             : {}),
           stream: false,
-        });
+          ...(singleRequest ? { automatic_continuation: false } : {}),
+        }, singleRequest ? {
+          maxRetries: 0,
+          fetch_options: { redirect: 'error' },
+        } : undefined);
+        // Partial output must not become a completed benchmark artifact.
+        if (singleRequest && (
+          interaction.status === 'requires_continuation' || interaction.continuation_token
+        )) {
+          throw new Error('Capped video interaction requires continuation; refusing a second HTTP request');
+        }
         return { output_text: interaction.output_text, id: interaction.id };
       },
     },
@@ -233,10 +243,10 @@ function defaultClient(apiKey: string): InteractionsClient {
  */
 export async function runShardVideoInteraction(
   call: ShardVideoCall,
-  deps: { client?: InteractionsClient; apiKey?: string } = {},
+  deps: { client?: InteractionsClient; apiKey?: string; singleRequest?: boolean } = {},
 ): Promise<ShardVideoResult> {
   assertValidRange(call);
-  const client = deps.client ?? defaultClient(resolveDirectGoogleKey());
+  const client = deps.client ?? defaultClient(resolveDirectGoogleKey(), deps.singleRequest === true);
   const interaction = await client.interactions.create(buildShardInteractionCreateParams(call));
   const text = typeof interaction.output_text === 'string' ? interaction.output_text : '';
   if (text.trim().length === 0) {

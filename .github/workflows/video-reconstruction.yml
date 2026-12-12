@@ -47,7 +47,15 @@ jobs:
         id: browser
         run: npm exec --workspace apps/web -- playwright install --with-deps chromium
       - name: Select the workspace Playwright browser
-        run: node -e "require('node:fs').appendFileSync(process.env.GITHUB_ENV, 'RECONSTRUCTION_CHROMIUM=' + require('./apps/web/node_modules/playwright').chromium.executablePath() + '\n')"
+        run: |
+          node <<'NODE'
+          const { appendFileSync } = require('node:fs');
+          const { createRequire } = require('node:module');
+          const { resolve } = require('node:path');
+          const requireWorkspace = createRequire(resolve('apps/web/package.json'));
+          const { chromium } = requireWorkspace('playwright');
+          appendFileSync(process.env.GITHUB_ENV, 'RECONSTRUCTION_CHROMIUM=' + chromium.executablePath() + '\n');
+          NODE
       - name: Type-check the reconstruction boundary
         id: types
         run: npm exec -- tsc -p scripts/video-reconstruction/tsconfig.json
