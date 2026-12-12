@@ -112,7 +112,7 @@ describe('Site shell collapse (Paper §5)', () => {
   it('Preview deep-links hosted /d/{videoId} read-only without Build-live sell', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     expect(output).toContain("'/d/' + encodeURIComponent(resolvedVideoId)");
-    expect(output).toContain('Open hosted pack');
+    expect(output).toContain('Open video analysis');
     expect(output).toContain('Hosted');
     expect(output).not.toMatch(/Build live/i);
   });

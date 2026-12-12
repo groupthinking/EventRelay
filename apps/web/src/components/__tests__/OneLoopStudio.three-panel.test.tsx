@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OneLoopStudio from '@/components/OneLoopStudio';
 import { useDashboardStore, type Video } from '@/store/dashboard-store';
@@ -98,7 +98,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it('renders hybrid-D IdeShell with Get tasks, Export, and Check always in the toolbar', () => {
+  it('renders hybrid-D IdeShell with Analyze video, Download workspace, and Check always in the toolbar', () => {
     render(<OneLoopStudio />);
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
@@ -110,13 +110,80 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-ide-output-pane')).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-splitter-left')).toBeNull();
     expect(screen.queryByTestId('studio-ide-splitter-right')).toBeNull();
-    expect(screen.getByTestId('studio-ide-run').textContent?.trim()).toBe('Get tasks');
-    expect(screen.getByTestId('studio-ide-ship')).toBeTruthy();
+    expect(screen.getByTestId('studio-ide-run').textContent?.trim()).toBe('Analyze video');
+    expect(screen.getByRole('button', { name: 'Download workspace' }).getAttribute('data-testid')).toBe('studio-ide-ship');
+    expect(screen.queryByRole('button', { name: /add pack/i })).toBeNull();
     expect(screen.getByTestId('studio-deploy-button')).toBeTruthy();
     expect(screen.queryByTestId('studio-act-button')).toBeNull();
     expect(screen.queryByTestId('studio-build-live-button')).toBeNull();
     expect(screen.queryByTestId('studio-ide-delete-pack')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sample' })).toBeNull();
+  });
+
+  it('exports a source-specific checklist only after plan selection and resets on source replacement', async () => {
+    const { reviewPackFixture } = await import('@/test/grounded-spec-fixture');
+    const actionSurface = await import('@/lib/action-surface');
+    const exportZip = vi.spyOn(actionSurface, 'downloadScaffoldPackage').mockResolvedValue({ ok: true, status: 200, filename: 'checklist.zip' });
+    const pack = reviewPackFixture();
+    pack.requirements = [{ id: 'confirm', title: 'Confirm the source step', detail: 'Watch the cited portion.' }];
+    const record = {
+      packId: pack.id, videoId: pack.video_id, sourceUrl: pack.source_url,
+      sourceHash: pack.provenance.source_hash, version: pack.version, pack,
+    };
+    useDashboardStore.setState({ videos: [{ ...baseVideo, videoPack: record }], selectedVideoId: baseVideo.id });
+    render(<OneLoopStudio />);
+    expect(screen.queryByRole('button', { name: 'Download build' })).toBeNull();
+    expect(exportZip).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this checklist plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download build' }));
+    await waitFor(() => expect(exportZip).toHaveBeenCalledTimes(1));
+    const output = exportZip.mock.calls[0][0];
+    expect(output.projectName).toMatch(/checklist/);
+    expect(output.files['BUILD_PLAN.md']).toContain(pack.source_url);
+    expect(output.files['BUILD_PLAN.md']).toContain('Confirm the source step');
+    expect(output.files['index.html']).toContain('Confirm the source step');
+    expect(output.files['scripts/browser-smoke.mjs']).toContain(pack.video_id);
+    act(() => useDashboardStore.setState({
+      videos: [{ ...baseVideo, videoPack: { ...record, pack: { ...pack, requirements: [] } } }],
+    }));
+    expect(screen.queryByRole('button', { name: 'Download build' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use this checklist plan' })).toBeNull();
+  });
+
+  it('runs the chosen checklist without export, persists progress, and seeks its source', async () => {
+    const { reviewPackFixture } = await import('@/test/grounded-spec-fixture');
+    const pack = reviewPackFixture();
+    pack.requirements = [{ id: 'confirm-browser', title: 'Confirm the source step', detail: 'Watch the cited portion.' }];
+    pack.chapters = [{ start: 38, end: 54, topic: 'Confirm the source step', key_points: [] }];
+    const record = {
+      packId: pack.id, videoId: pack.video_id, sourceUrl: pack.source_url,
+      sourceHash: pack.provenance.source_hash, version: pack.version, pack,
+    };
+    const video = { ...baseVideo, url: pack.source_url, videoPack: record };
+    useDashboardStore.setState({ videos: [video], selectedVideoId: video.id });
+    const view = render(<OneLoopStudio />);
+    expect(screen.queryByRole('button', { name: 'Run in browser' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use this checklist plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run in browser' }));
+    const task = screen.getByRole('checkbox', { name: 'Confirm the source step' }) as HTMLInputElement;
+    expect(task.checked).toBe(false);
+    fireEvent.click(task);
+    expect(task.checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to 0:38 in the video' }));
+    expect(seekToMock).toHaveBeenCalledWith(38);
+    view.unmount();
+    render(<OneLoopStudio />);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this checklist plan' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run in browser' }));
+    expect((screen.getByRole('checkbox', { name: 'Confirm the source step' }) as HTMLInputElement).checked).toBe(true);
+
+    const revised = { ...pack, requirements: [{ ...pack.requirements![0], detail: 'Watch the cited portion twice.' }] };
+    act(() => useDashboardStore.setState({ videos: [{ ...video, videoPack: { ...record, pack: revised } }] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use this checklist plan' }));
+    const reopenChecklist = screen.queryByRole('button', { name: 'Run in browser' });
+    if (reopenChecklist) fireEvent.click(reopenChecklist);
+    expect(screen.getByText('Watch the cited portion twice.')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: 'Confirm the source step' }) as HTMLInputElement).checked).toBe(false);
   });
 
   it('starts a labelled cached sample from the empty state without a live extraction', async () => {
@@ -135,7 +202,7 @@ describe('OneLoopStudio IDE shell', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(12000); });
     expect(screen.getByTestId('studio-ide-status').textContent).toContain('Sample ready');
     expect(processVideo).not.toHaveBeenCalled();
-    expect(screen.getByTestId('studio-ide-ship').textContent).toContain('Export');
+    expect(screen.getByTestId('studio-ide-ship').textContent).toContain('Download workspace');
   });
 
   it('identifies restored samples above both mobile panels and restores their editable URL', async () => {
@@ -404,6 +471,13 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.queryByTestId('studio-transcript-retry')).toBeNull();
     expect((screen.getByLabelText('YouTube URL') as HTMLInputElement).value).toBe(completePackVideo.url);
 
+    // Opening saved analysis keeps the code review available without an SDK picker.
+    fireEvent.click(screen.getByTestId('studio-activity-code'));
+    expect(screen.getByTestId('studio-ide-output-code')).toBeTruthy();
+    expect(screen.queryByText('Capability packs')).toBeNull();
+    expect(screen.queryByRole('button', { name: /add pack/i })).toBeNull();
+
+
     fireEvent.change(savedSelect, { target: { value: '' } });
     expect(useDashboardStore.getState().selectedVideoId).toBeNull();
 
@@ -484,7 +558,7 @@ describe('OneLoopStudio IDE shell', () => {
     expect(screen.getByTestId('studio-proposed-tool-card').textContent).toMatch(/Workflow API/);
     const ship = screen.getByTestId('studio-ide-ship') as HTMLButtonElement;
     expect(ship.disabled).toBe(false);
-    expect(ship.textContent?.trim()).toBe('Export');
+    expect(ship.textContent?.trim()).toBe('Download workspace');
     expect(ship.getAttribute('title')).toMatch(/not a production hold/i);
   });
 
