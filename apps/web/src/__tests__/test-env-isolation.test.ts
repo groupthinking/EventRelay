@@ -63,6 +63,29 @@ describe('monorepo development auth environment', () => {
     expect(env).toEqual({ NODE_ENV: 'development', NEXTAUTH_SECRET: 'app-secret', NEXTAUTH_URL: '' });
   });
 
+  it.each([
+    {
+      existing: { GOOGLE_OAUTH_CLIENT_ID: 'injected-legacy-id' },
+      root: 'GOOGLE_CLIENT_ID=root-canonical-id',
+    },
+    {
+      existing: { GOOGLE_CLIENT_ID: 'injected-canonical-id' },
+      root: 'GOOGLE_OAUTH_CLIENT_ID=root-legacy-id',
+    },
+    {
+      existing: { GOOGLE_OAUTH_CLIENT_SECRET: 'injected-legacy-secret' },
+      root: 'GOOGLE_CLIENT_SECRET=root-canonical-secret',
+    },
+    {
+      existing: { GOOGLE_CLIENT_SECRET: 'injected-canonical-secret' },
+      root: 'GOOGLE_OAUTH_CLIENT_SECRET=root-legacy-secret',
+    },
+  ])('preserves the injected Google credential across equivalent env names', ({ existing, root }) => {
+    const env: Record<string, string | undefined> = { NODE_ENV: 'development', ...existing };
+    loadDevelopmentAuthEnv(developmentFixture(root), env);
+    expect(env).toEqual({ NODE_ENV: 'development', ...existing });
+  });
+
   it.each(['production', 'test', undefined])('does not load root secrets in %s', (nodeEnv) => {
     const env = { NODE_ENV: nodeEnv };
     const web = developmentFixture('NEXTAUTH_SECRET=must-not-load');
