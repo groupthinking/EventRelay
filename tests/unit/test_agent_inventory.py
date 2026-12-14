@@ -4,6 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.ci import agent_inventory
@@ -43,11 +44,42 @@ def _run_setup_step(tmp_path, workspace, name):
     )
 
 
-def test_setup_steps_tolerate_checkout_that_predates_inventory_script(tmp_path):
+def _git(workspace, *args):
+    return subprocess.run(
+        ["git", *args], cwd=workspace, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("linked_worktree", [False, True])
+def test_setup_steps_tolerate_checkout_that_predates_inventory_script(
+    tmp_path, linked_worktree
+):
     # Copilot runs the default branch's setup steps against the PR head, which
     # may be a branch created before scripts/ci/agent_inventory.py existed.
     workspace = tmp_path / "workspace"
     workspace.mkdir()
+    _git(workspace, "init", "-q")
+    _git(
+        workspace,
+        "-c",
+        "user.name=Inventory Test",
+        "-c",
+        "user.email=inventory@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-qm",
+        "Initial test checkout",
+    )
+    if linked_worktree:
+        linked_path = tmp_path / "linked workspace"
+        _git(workspace, "worktree", "add", "--detach", str(linked_path), "HEAD")
+        workspace = linked_path
+    exclude = Path(_git(workspace, "rev-parse", "--git-path", "info/exclude"))
+    if not exclude.is_absolute():
+        exclude = workspace / exclude
+    original_exclude = "# Existing local exclusions\n/user-local.txt"
+    exclude.write_text(original_exclude)
+    (workspace / "user-local.txt").write_text("Keep this ignored.\n")
 
     inventory_step = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
     expose_step = _run_setup_step(tmp_path, workspace, EXPOSE_STEP)
@@ -58,6 +90,35 @@ def test_setup_steps_tolerate_checkout_that_predates_inventory_script(tmp_path):
     inventory = (workspace / ".agent-inventory.md").read_text()
     assert inventory.startswith("# Agent inventory")
     assert "unavailable" in inventory.lower()
+    assert (
+        _git(workspace, "check-ignore", ".agent-inventory.md") == ".agent-inventory.md"
+    )
+    _git(workspace, "add", "--all")
+    assert _git(workspace, "status", "--porcelain") == ""
+    assert exclude.read_text().startswith(original_exclude + "\n")
+
+    repeated = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+    assert repeated.returncode == 0, repeated.stderr
+    assert exclude.read_text().splitlines().count("/.agent-inventory.md") == 1
+
+
+def test_setup_steps_expose_inventory_when_script_is_present(tmp_path):
+    workspace = tmp_path / "workspace"
+    script = workspace / "scripts" / "ci" / "agent_inventory.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(
+        "import os\nfrom pathlib import Path\n"
+        "(Path(os.environ['RUNNER_TEMP']) / 'agent-inventory.md').write_text("
+        "'# Agent inventory\\nLive fixture result\\n')\n"
+    )
+    result = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+    assert result.returncode == 0, result.stderr
+    assert "::warning::" not in result.stdout
+    exposed = _run_setup_step(tmp_path, workspace, EXPOSE_STEP)
+    assert exposed.returncode == 0, exposed.stderr
+    assert (workspace / ".agent-inventory.md").read_text() == (
+        "# Agent inventory\nLive fixture result\n"
+    )
 
 
 def test_setup_steps_still_fail_when_inventory_script_errors(tmp_path):
@@ -77,7 +138,7 @@ def test_workflow_footprint_reads_quoted_keys_and_only_event_keys(
     workflows = tmp_path / ".github" / "workflows"
     workflows.mkdir(parents=True)
     (workflows / "quoted.yml").write_text(
-        'name: Quoted\n'
+        "name: Quoted\n"
         '"on":\n'
         "  pull_request:\n"
         "    types: [opened]\n"
@@ -90,11 +151,7 @@ def test_workflow_footprint_reads_quoted_keys_and_only_event_keys(
         "    runs-on: ubuntu-latest\n"
     )
     (workflows / "last.yml").write_text(
-        "name: Last\n"
-        "'on':\n"
-        "  push:\n"
-        "  schedule:\n"
-        "    - cron: daily\n"
+        "name: Last\n'on':\n  push:\n  schedule:\n    - cron: daily\n"
     )
     monkeypatch.setattr(agent_inventory, "ROOT", tmp_path)
 
