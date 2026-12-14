@@ -70,11 +70,23 @@ describe('Site shell collapse (Paper §5)', () => {
     expect(existsSync(join(webSrc, 'app/projects'))).toBe(true);
   });
 
-  it('Studio uses result tabs without a second activity rail', () => {
+  it('Studio activity rail is sole in-Studio nav — no deliverable tablist dual-nav', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     const shell = readSource('components/studio/StudioIdeShell.tsx');
-    expect(shell).toContain('studio-result-tabs');
-    expect(shell).not.toContain('studio-activity-rail');
+    const workbench = readSource('components/OneLoopStudio.tsx');
+    const workbenchCss = readWebFile('src/styles/studio-workbench.css');
+    expect(shell).toContain('studio-activity-rail');
+    expect(shell).toContain('data-shell="hybrid-d"');
+    expect(shell).toContain('aria-label="Stage"');
+    expect(shell).toContain('href="/pricing"');
+    expect(shell).not.toContain('href="/#get-pro"');
+    expect(workbench).toContain("setActivityMode('video')");
+    expect(workbenchCss).toContain(
+      "[data-testid='studio-ide-video-pane'] .studio-player-frame.aspect-video[data-fit='true']",
+    );
+    expect(workbenchCss).toMatch(
+      /\[data-fit='true'\][^{]*\{[^}]*width:\s*min\(100%,\s*calc\(\(100dvh - 96px\) \* 16 \/ 9\)\)/,
+    );
     expect(output).not.toContain('studio-ide-output-tablist');
     expect(output).not.toContain("label: 'Preview'");
     expect(output).not.toContain("label: 'Tasks & Tools'");
@@ -100,7 +112,7 @@ describe('Site shell collapse (Paper §5)', () => {
   it('Preview deep-links hosted /d/{videoId} read-only without Build-live sell', () => {
     const output = readSource('components/studio/StudioIdeOutput.tsx');
     expect(output).toContain("'/d/' + encodeURIComponent(resolvedVideoId)");
-    expect(output).toContain('Open hosted pack');
+    expect(output).toContain('Open video analysis');
     expect(output).toContain('Hosted');
     expect(output).not.toMatch(/Build live/i);
   });

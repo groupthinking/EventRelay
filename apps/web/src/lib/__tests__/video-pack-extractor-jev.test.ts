@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JevEvaluatePayload } from '@/lib/billing/jev-lead-score';
 import type { ShardVideoInteractionRunner } from '@/lib/google-genai-video';
 import { extractVideoPackSpec } from '@/lib/video-pack-extractor';
@@ -82,11 +82,16 @@ afterEach(() => {
   delete process.env.AI_GATEWAY_API_KEY;
   delete process.env.VERCEL_AI_GATEWAY_API_KEY;
   delete process.env.EXTRACT_JEV_LIVE;
+  delete process.env.EXTRACT_LONG_VIDEO_AGENTIC;
   experimental_evaluate.mockReset();
   vi.restoreAllMocks();
 });
 
 describe('extractVideoPackSpec Jev wiring', () => {
+  beforeEach(() => {
+    process.env.EXTRACT_LONG_VIDEO_AGENTIC = '1';
+  });
+
   it('keeps the deterministic plan when the gateway secret is absent', async () => {
     delete process.env.AI_GATEWAY_API_KEY;
     delete process.env.VERCEL_AI_GATEWAY_API_KEY;

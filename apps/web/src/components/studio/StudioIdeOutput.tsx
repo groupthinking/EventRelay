@@ -215,8 +215,8 @@ export default function StudioIdeOutput({
           onClick={downloadMarkdownPack}
           disabled={!canDownloadMarkdown}
           data-testid="studio-download-md"
-          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Export needs a Video Pack or transcript'}
-          aria-label="Download Markdown pack"
+          title={canDownloadMarkdown ? 'Download Markdown spec & launch checklist for Claude, Cursor, or ChatGPT' : 'Analyze a video before downloading notes'}
+          aria-label="Download analysis notes"
           className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-bg)] px-1.5 py-1 font-mono text-[10px] font-semibold text-[var(--uvai-ink-soft)] transition hover:border-[var(--uvai-accent)] hover:text-[var(--uvai-ink)] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download size={11} aria-hidden="true" />
@@ -287,7 +287,7 @@ export default function StudioIdeOutput({
                       data-testid="studio-ide-preview-open-tab"
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface-warm)] px-2.5 py-1 text-xs font-medium text-[var(--uvai-ink)] transition-colors hover:border-[var(--uvai-accent)]"
                     >
-                      <span>Open hosted pack</span>
+                      <span>Open video analysis</span>
                       <ExternalLink size={12} aria-hidden="true" />
                     </a>
                   </div>
@@ -310,7 +310,7 @@ export default function StudioIdeOutput({
                   >
                     <iframe
                       src={'/d/' + encodeURIComponent(resolvedVideoId)}
-                      title="Hosted pack preview"
+                      title="Video analysis preview"
                       data-testid="studio-ide-preview-iframe"
                       className="h-full min-h-[320px] w-full flex-1 border-0 bg-white"
                     />
@@ -319,13 +319,13 @@ export default function StudioIdeOutput({
               </>
             ) : (
               <div className="uvai-card flex flex-col items-start gap-3 p-6">
-                <p className="uvai-section-label">Hosted pack preview</p>
+                <p className="uvai-section-label">Video analysis preview</p>
                 <p className="text-sm font-medium text-[var(--uvai-ink)]">
                   {isProcessing
-                    ? `Extracting Video Pack for ${resolvedVideoId}. The hosted /d/ preview loads here when the pack is ready.`
+                    ? `Analyzing this video. The preview will load when the analysis is ready.`
                     : resolvedVideoId
-                      ? `Analyze ${resolvedVideoId} to open its hosted pack at /d/${resolvedVideoId}.`
-                      : 'Analyze a YouTube video to preview its hosted pack deliverable here.'}
+                      ? `Analyze this video to open its preview.`
+                      : 'Paste a YouTube link and analyze the video to see its preview here.'}
                 </p>
               </div>
             )}
@@ -535,125 +535,125 @@ export default function StudioIdeOutput({
           <div data-testid="studio-ide-output-code" className="flex flex-col gap-4">
             {!hasCodeContent ? (
               <EmptyNote text="Run a video to generate starter code, G.A.T.E. architecture spec, and verification checks." />
-            ) : (
-              <>
-                {codeSnippets.length > 0 ? (
-                  <div className="uvai-card p-4" data-testid="studio-pack-code-snippets">
-                    <p className="uvai-section-label mb-3">Code snippets & starter files</p>
-                    <div className="flex flex-col gap-3">
-                      {codeSnippets.map((snippet, index) => {
-                        const snippetKey = `${snippet.path_hint ?? 'snippet'}-${index}`;
-                        const isCopied = copiedSnippet === snippetKey;
-                        return (
-                          <div
-                            key={snippetKey}
-                            className="overflow-hidden rounded-md border border-[var(--uvai-border-strong)] bg-[#0a0a0a]"
-                          >
-                            <div className="flex items-center justify-between gap-2 border-b border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-3 py-1.5 font-mono text-[11px] text-[var(--uvai-ink-soft)]">
-                              <span className="truncate">{snippet.path_hint || `snippet-${index + 1}`}</span>
-                              <div className="flex shrink-0 items-center gap-2">
-                                {snippet.lang ? (
-                                  <span className="uppercase text-[var(--uvai-accent-ink)]">{snippet.lang}</span>
-                                ) : null}
-                                <button
-                                  type="button"
-                                  onClick={() => void copyCode(snippetKey, snippet.content)}
-                                  aria-label={`Copy ${snippet.path_hint || `snippet ${index + 1}`}`}
-                                  className="inline-flex items-center gap-1 rounded border border-[var(--uvai-border)] px-1.5 py-0.5 text-[10px] text-[var(--uvai-ink-soft)] hover:text-[var(--uvai-ink)]"
-                                >
-                                  {isCopied ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
-                                  <span>{isCopied ? 'Copied' : 'Copy'}</span>
-                                </button>
-                              </div>
-                            </div>
-                            <pre className="max-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed text-[#e5e5e5]">
-                              {snippet.content}
-                            </pre>
+            ) : null}
+
+            {codeSnippets.length > 0 ? (
+              <div className="uvai-card p-4" data-testid="studio-pack-code-snippets">
+                <p className="uvai-section-label mb-3">Code snippets & starter files</p>
+                <div className="flex flex-col gap-3">
+                  {codeSnippets.map((snippet, index) => {
+                    const snippetKey = `${snippet.path_hint ?? 'snippet'}-${index}`;
+                    const isCopied = copiedSnippet === snippetKey;
+                    return (
+                      <div
+                        key={snippetKey}
+                        className="overflow-hidden rounded-md border border-[var(--uvai-border-strong)] bg-[#0a0a0a]"
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b border-[var(--uvai-border)] bg-[var(--uvai-surface-warm)] px-3 py-1.5 font-mono text-[11px] text-[var(--uvai-ink-soft)]">
+                          <span className="truncate">{snippet.path_hint || `snippet-${index + 1}`}</span>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {snippet.lang ? (
+                              <span className="uppercase text-[var(--uvai-accent-ink)]">{snippet.lang}</span>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => void copyCode(snippetKey, snippet.content)}
+                              aria-label={`Copy ${snippet.path_hint || `snippet ${index + 1}`}`}
+                              className="inline-flex items-center gap-1 rounded border border-[var(--uvai-border)] px-1.5 py-0.5 text-[10px] text-[var(--uvai-ink-soft)] hover:text-[var(--uvai-ink)]"
+                            >
+                              {isCopied ? <Check size={11} aria-hidden="true" /> : <Copy size={11} aria-hidden="true" />}
+                              <span>{isCopied ? 'Copied' : 'Copy'}</span>
+                            </button>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-
-                {artifacts.length > 0 ? (
-                  <div className="uvai-card p-4" data-testid="studio-pack-artifacts">
-                    <p className="uvai-section-label mb-3">Starter deliverables</p>
-                    <ul className="space-y-2">
-                      {artifacts.map((artifact) => (
-                        <li key={artifact.path_hint} className="uvai-doc-row">
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate font-mono text-xs font-semibold text-[var(--uvai-accent-ink)]">
-                              {artifact.path_hint}
-                            </p>
-                            <p className="mt-0.5 text-xs text-[var(--uvai-ink-soft)]">{artifact.purpose}</p>
-                            <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--uvai-ink-faint)]">
-                              {artifact.interface}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                {architecture ? (
-                  <div className="uvai-card p-4" data-testid="studio-pack-architecture">
-                    <p className="uvai-section-label mb-3">Architecture</p>
-                    {architecture.summary ? (
-                      <p className="text-xs leading-relaxed text-[var(--uvai-ink-soft)]">{architecture.summary}</p>
-                    ) : null}
-                    {architecture.stages.length > 0 ? (
-                      <ol className="mt-3 space-y-1.5 text-xs text-[var(--uvai-ink-soft)]">
-                        {architecture.stages.map((stage, index) => (
-                          <li key={stage.id ?? index} className="flex gap-2">
-                            <span className="font-mono text-[11px] text-[var(--uvai-accent-ink)]">
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <div>
-                              <span className="font-medium text-[var(--uvai-ink)]">{stage.name}</span>
-                              {stage.description ? ` — ${stage.description}` : ''}
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : null}
-                    {architecture.mermaid ? (
-                      <pre className="mt-3 max-h-56 overflow-auto rounded-md border border-[var(--uvai-border-strong)] bg-[#0a0a0a] p-3 font-mono text-[11px] leading-5 text-[#e5e5e5]">
-                        {architecture.mermaid}
-                      </pre>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {stackChecks.length > 0 ? (
-                  <div className="uvai-card p-4" data-testid="studio-stack-checks">
-                    <p className="uvai-section-label mb-3">Verification checklist</p>
-                    <ul className="flex flex-col gap-2">
-                      {stackChecks.map((check) => (
-                        <li
-                          key={check.id}
-                          data-testid={`studio-stack-check-${check.id}`}
-                          className="uvai-doc-row"
-                        >
-                          <span className="uvai-doc-icon" aria-hidden>
-                            {check.status === 'done' ? '✓' : check.status === 'pending' ? '•' : '?'}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-[var(--uvai-ink)]">{check.title}</p>
-                            <p className="text-xs text-[var(--uvai-ink-faint)]">{check.statusLabel}</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-
-                <div data-testid="studio-ide-output-spec">
-                  {specReview ?? <EmptyNote text="No grounded specification on this pack yet." />}
+                        </div>
+                        <pre className="max-h-64 overflow-auto p-3 font-mono text-xs leading-relaxed text-[#e5e5e5]">
+                          {snippet.content}
+                        </pre>
+                      </div>
+                    );
+                  })}
                 </div>
-              </>
-            )}
+              </div>
+            ) : null}
+
+            {artifacts.length > 0 ? (
+              <div className="uvai-card p-4" data-testid="studio-pack-artifacts">
+                <p className="uvai-section-label mb-3">Starter deliverables</p>
+                <ul className="space-y-2">
+                  {artifacts.map((artifact) => (
+                    <li key={artifact.path_hint} className="uvai-doc-row">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-mono text-xs font-semibold text-[var(--uvai-accent-ink)]">
+                          {artifact.path_hint}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--uvai-ink-soft)]">{artifact.purpose}</p>
+                        <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--uvai-ink-faint)]">
+                          {artifact.interface}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {architecture ? (
+              <div className="uvai-card p-4" data-testid="studio-pack-architecture">
+                <p className="uvai-section-label mb-3">Architecture</p>
+                {architecture.summary ? (
+                  <p className="text-xs leading-relaxed text-[var(--uvai-ink-soft)]">{architecture.summary}</p>
+                ) : null}
+                {architecture.stages.length > 0 ? (
+                  <ol className="mt-3 space-y-1.5 text-xs text-[var(--uvai-ink-soft)]">
+                    {architecture.stages.map((stage, index) => (
+                      <li key={stage.id ?? index} className="flex gap-2">
+                        <span className="font-mono text-[11px] text-[var(--uvai-accent-ink)]">
+                          {String(index + 1).padStart(2, '0')}
+                        </span>
+                        <div>
+                          <span className="font-medium text-[var(--uvai-ink)]">{stage.name}</span>
+                          {stage.description ? ` — ${stage.description}` : ''}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+                {architecture.mermaid ? (
+                  <pre className="mt-3 max-h-56 overflow-auto rounded-md border border-[var(--uvai-border-strong)] bg-[#0a0a0a] p-3 font-mono text-[11px] leading-5 text-[#e5e5e5]">
+                    {architecture.mermaid}
+                  </pre>
+                ) : null}
+              </div>
+            ) : null}
+
+            {stackChecks.length > 0 ? (
+              <div className="uvai-card p-4" data-testid="studio-stack-checks">
+                <p className="uvai-section-label mb-3">Verification checklist</p>
+                <ul className="flex flex-col gap-2">
+                  {stackChecks.map((check) => (
+                    <li
+                      key={check.id}
+                      data-testid={`studio-stack-check-${check.id}`}
+                      className="uvai-doc-row"
+                    >
+                      <span className="uvai-doc-icon" aria-hidden>
+                        {check.status === 'done' ? '✓' : check.status === 'pending' ? '•' : '?'}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-[var(--uvai-ink)]">{check.title}</p>
+                        <p className="text-xs text-[var(--uvai-ink-faint)]">{check.statusLabel}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {hasCodeContent ? (
+              <div data-testid="studio-ide-output-spec">
+                {specReview ?? <EmptyNote text="No verified specification for this video yet." />}
+              </div>
+            ) : null}
           </div>
         )}
 

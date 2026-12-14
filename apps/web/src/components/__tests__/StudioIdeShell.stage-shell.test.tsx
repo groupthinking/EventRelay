@@ -1,42 +1,80 @@
 // @vitest-environment jsdom
+/**
+ * Cut 1 exit checks: Hybrid D activity + stage + context; collapse; no persona grid.
+ */
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 
-afterEach(cleanup);
+const ACTIVITY_MODES = ['video', 'agents', 'tools', 'files', 'canvas', 'code'] as const;
 
-const panes = {
-  toolbar: <input aria-label="YouTube URL" />,
-  videoPane: <p>Source video</p>,
-  chatPane: <p>Video conversation</p>,
-  outputPane: <p>Task proposals</p>,
-};
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
-describe('Progressive Studio shell', () => {
-  it('starts with one input, not an empty dashboard or proposed badge', () => {
-    render(<StudioIdeShell {...panes} hasSource={false} emptyPane={<h1>Start with a video</h1>} />);
-    expect(screen.getAllByRole('textbox')).toHaveLength(1);
-    expect(screen.getByRole('heading', { name: 'Start with a video' })).toBeTruthy();
-    expect(screen.queryByTestId('studio-ide-video-pane')).toBeNull();
-    expect(screen.queryByTestId('studio-ide-output-pane')).toBeNull();
-    expect(screen.queryByTestId('studio-stage-plane')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Ask about/ })).toBeNull();
+describe('Cut 1 stage shell layout contract', () => {
+  it('exposes Video · Agents · Tools · Files · Canvas · Code activity modes only', () => {
+    vi.stubGlobal('React', React);
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<div data-testid="fixture-player">player</div>}
+        chatPane={<p>chat</p>}
+        outputPane={<p>output</p>}
+      />,
+    );
+
+    const railButtons = screen
+      .getByTestId('studio-activity-rail')
+      .querySelectorAll('button[data-testid^="studio-activity-"]');
+    expect([...railButtons].map((button) => button.getAttribute('data-testid'))).toEqual(
+      ACTIVITY_MODES.map((mode) => `studio-activity-${mode}`),
+    );
+    expect(screen.queryByText(/HIRE/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /hire/i })).toBeNull();
+    expect(screen.getByTestId('studio-activity-get-pro').getAttribute('href')).toBe('/pricing');
   });
 
-  it('shows source evidence without empty results while awaiting data', () => {
-    render(<StudioIdeShell {...panes} hasSource hasResults={false} />);
+  it('keeps the stage mounted while context collapses and restores', () => {
+    vi.stubGlobal('React', React);
+    render(
+      <StudioIdeShell
+        toolbar={<button type="button">Analyze</button>}
+        videoPane={<div data-testid="fixture-player">auJzb1D-fag</div>}
+        chatPane={<p>Agents stream</p>}
+        outputPane={<p>Pack tools</p>}
+      />,
+    );
+
+    expect(screen.getByTestId('fixture-player').textContent).toBe('auJzb1D-fag');
+    fireEvent.click(screen.getByTestId('studio-context-collapse'));
     expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByText(/Advanced:/)).toBeNull();
+    expect(screen.getByTestId('fixture-player')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('studio-context-rail-collapsed'));
+    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(false);
   });
 
-  it('reveals only Tasks and Transcript as primary result tabs', () => {
-    render(<StudioIdeShell {...panes} hasPack />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Tasks', 'Transcript']);
-    expect(screen.queryByTestId('studio-activity-rail')).toBeNull();
-    const advanced = screen.getByText('Advanced: code, checks and hosted preview').closest('details');
-    expect(advanced?.open).toBe(false);
-    expect(advanced?.querySelector('[data-testid="studio-activity-code"]')).toBeTruthy();
+  it('maps Files / Canvas / Code activity onto the output context pane', () => {
+    vi.stubGlobal('React', React);
+    render(
+      <StudioIdeShell
+        toolbar={null}
+        videoPane={<p>stage</p>}
+        chatPane={<p>agents</p>}
+        outputPane={<p>deliverables</p>}
+      />,
+    );
+
+    for (const mode of ['files', 'canvas', 'code'] as const) {
+      fireEvent.click(screen.getByTestId(`studio-activity-${mode}`));
+      expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe(mode);
+      expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
+      expect(screen.getByTestId('studio-ide-shell').dataset.contextMode).toBe('output');
+      expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
+      expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
+    }
   });
 });

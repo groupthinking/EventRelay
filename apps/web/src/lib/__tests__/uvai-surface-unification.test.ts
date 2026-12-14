@@ -87,7 +87,8 @@ describe('UVAI is one product surface', () => {
 
   it('does not hold anonymous Ship behind non-runnable stack checks', () => {
     const studio = readSource('components/OneLoopStudio.tsx');
-    expect(studio).toContain("deployHoldReason(linkedSop, completedChecks, 'anonymous')");
+    expect(studio).toContain("deployHoldReason(linkedSop, completedChecks, 'anonymous'");
+    expect(studio).toContain('activatedHoldStacks: capabilityPackManifest.holdStacks');
     expect(studio).toContain('stackCheckStatus');
     expect(studio).toContain('stackCheckStatusLabel');
     expect(studio).toContain('studioShipCta');

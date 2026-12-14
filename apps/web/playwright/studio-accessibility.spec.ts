@@ -23,7 +23,7 @@ async function openStudio(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto('/studio?sample=1');
   await expect(page.getByTestId('studio-ide-shell')).toBeVisible();
-  await expect(page.getByTestId('studio-ide-output-pane')).toBeAttached();
+  await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-shell', 'hybrid-d');
 }
 
 async function expectNoOverflow(page: Page) {
@@ -31,67 +31,54 @@ async function expectNoOverflow(page: Page) {
 }
 
 for (const width of [390, 599]) {
-  test(`mobile Video/Results toggle exposes pressed state and a single main landmark at ${width}px`, async ({ page }) => {
+  test(`mobile Source/Conversation/Deliverables tabs expose a single shell at ${width}px`, async ({ page }) => {
     await openStudio(page, width);
-    const main = page.getByRole('main');
-    await expect(main).toHaveCount(1);
-    const group = page.getByRole('group', { name: 'Workspace view' });
-    const video = group.getByRole('button', { name: 'Video', exact: true });
-    const results = group.getByRole('button', { name: 'Results', exact: true });
-    await expect(results).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('studio-ide-output-pane')).toBeVisible();
-    await video.click();
-    await expect(video).toHaveAttribute('aria-pressed', 'true');
-    await expect(results).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('studio-ide-shell')).toBeVisible();
+    const tabs = page.getByRole('tablist', { name: 'Studio views' });
+    await expect(tabs).toBeVisible();
+    await tabs.getByRole('tab', { name: 'Source' }).click();
     await expect(page.getByTestId('studio-ide-video-pane')).toBeVisible();
-    await expect(page.getByTestId('studio-ide-output-pane')).toBeHidden();
+    await tabs.getByRole('tab', { name: 'Conversation' }).click();
+    await expect(page.getByTestId('studio-ide-chat-pane')).toBeVisible();
+    await tabs.getByRole('tab', { name: 'Deliverables' }).click();
+    await expect(page.getByTestId('studio-ide-output-pane')).toBeVisible();
+    await expect(page.getByTestId('studio-mobile-activity')).toBeVisible();
     await expectNoOverflow(page);
   });
 }
 
-test('result tabs follow the tablist keyboard pattern', async ({ page }) => {
+test('activity rail switches Tools and exposes Stage on desktop', async ({ page }) => {
   await openStudio(page, 1280);
-  const tabs = page.getByRole('tablist', { name: 'Video results' });
-  const tasks = tabs.getByRole('tab', { name: 'Tasks', exact: true });
-  const transcript = tabs.getByRole('tab', { name: 'Transcript', exact: true });
-  await tasks.focus();
-  await tasks.press('ArrowRight');
-  await expect(transcript).toBeFocused();
-  await expect(transcript).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('#studio-result-panel')).toHaveAttribute('aria-labelledby', 'studio-result-tab-files');
+  await expect(page.getByTestId('studio-activity-rail')).toBeVisible();
+  await expect(page.getByTestId('studio-stage-plane')).toBeVisible();
+  await page.getByTestId('studio-activity-tools').click();
+  await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-activity', 'tools');
+  await expect(page.getByTestId('studio-ide-output-pane')).toBeVisible();
+  await page.getByTestId('studio-activity-agents').click();
+  await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-activity', 'agents');
+  await expect(page.getByTestId('studio-ide-chat-pane')).toBeVisible();
   await expectNoOverflow(page);
 });
 
 for (const width of [720, 900, 1280, 1440]) {
-  test(`Studio keeps the source video and results reachable by scrolling at ${width}px`, async ({ page }) => {
+  test(`Studio keeps Stage and context rail reachable at ${width}px`, async ({ page }) => {
     await openStudio(page, width);
-    await expect(page.getByRole('main')).toHaveCount(1);
-    await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-shell', 'source-to-tasks');
+    await expect(page.getByTestId('studio-ide-shell')).toHaveAttribute('data-shell', 'hybrid-d');
     await expect(page.getByTestId('studio-ide-video-pane')).toBeVisible();
-    await expect(page.getByTestId('studio-ide-output-pane')).toBeVisible();
-    // The page itself scrolls; the legacy 100dvh lock must not clip lower content.
-    const overflow = await page.locator('.template-studio').evaluate((el) => getComputedStyle(el).overflowY);
-    expect(overflow).not.toBe('hidden');
-    await page.getByTestId('studio-ide-output-pane').scrollIntoViewIfNeeded();
+    if (width >= 680) {
+      await expect(page.getByTestId('studio-activity-rail')).toBeVisible();
+      await expect(page.getByTestId('studio-context-rail')).toBeVisible();
+    }
     await expectNoOverflow(page);
   });
 }
 
-test('chat drawer opens, traps focus in a dialog and returns focus on Escape', async ({ page }) => {
-  await openStudio(page, 1280);
-  const ask = page.getByTestId('studio-activity-agents');
-  await ask.click();
-  await expect(page.getByRole('dialog', { name: 'Ask about this video' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(ask).toBeFocused();
-});
-
 for (const width of [390, 800]) {
   test(`source player keeps its 16:9 frame without an embed at ${width}px`, async ({ page }) => {
     await openStudio(page, width);
-    const video = page.getByRole('button', { name: 'Video', exact: true });
-    if (await video.isVisible()) await video.click();
+    if (width < 680) {
+      await page.getByRole('tab', { name: 'Source' }).click();
+    }
     // An embed error or an unmounted player leaves the host empty; the frame must not collapse.
     await page.getByTestId('studio-player').evaluate((host) => host.replaceChildren());
     const pane = await page.getByTestId('studio-ide-video-pane').boundingBox();

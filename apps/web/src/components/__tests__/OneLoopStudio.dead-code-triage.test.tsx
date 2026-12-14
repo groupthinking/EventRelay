@@ -74,11 +74,12 @@ describe('Cut 6 dead-code triage', () => {
     expect(screen.queryByRole('button', { name: /^act$/i })).toBeNull();
   });
 
-  it('keeps tasks primary and hides advanced tools until a pack exists', () => {
+  it('keeps hybrid-D activity rail without a deliverable dual-nav tablist', () => {
     render(<OneLoopStudio />);
-    // Activity rail hosts Code / Tools — not a parallel deliverable tablist.
-    expect(screen.queryByTestId('studio-activity-code')).toBeNull();
+    // Hybrid-D always exposes VIDEO·AGENTS·TOOLS·FILES·CANVAS·CODE — not a gated tablist.
+    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
     expect(screen.getByTestId('studio-activity-tools')).toBeTruthy();
+    expect(screen.getByTestId('studio-activity-code')).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
   });
 

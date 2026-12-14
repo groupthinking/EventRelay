@@ -24,7 +24,8 @@ export interface OfficialTemplate {
     | 'google-gemini-live'
     | 'openai-responses'
     | 'nvidia-genai'
-    | 'groq-appgen';
+    | 'groq-appgen'
+    | 'xdk';
   stack: string;
   name: string;
   clone: string;
@@ -88,6 +89,14 @@ export const OFFICIAL_TEMPLATES: readonly OfficialTemplate[] = [
     clone: 'git clone https://github.com/groq/groq-appgen.git',
     repo: 'https://github.com/groq/groq-appgen',
     docsUrl: 'https://console.groq.com/docs',
+  },
+  {
+    id: 'xdk',
+    stack: 'x',
+    name: 'XDK (X API SDK generator)',
+    clone: 'git clone https://github.com/xdevplatform/xdk.git',
+    repo: 'https://github.com/xdevplatform/xdk',
+    docsUrl: 'https://github.com/xdevplatform/xdk-python',
   },
 ];
 
@@ -163,22 +172,59 @@ export function studioStackCheckView(
   };
 }
 
-export function pickOfficialTemplate(sop: LinkedSop | null | undefined): OfficialTemplate | null {
+export interface PickOfficialTemplateOptions {
+  /**
+   * Prefer the official template for this stack when it is present (e.g. `x`
+   * when the Capability Pack generator family is `xdk`). Aligns Export with
+   * the displayed generator family when multiple starters match.
+   */
+  preferredStack?: string | null;
+  /** Extra stacks to treat as detected (force-added packs / manifest). */
+  extraStacks?: Iterable<string>;
+}
+
+export function pickOfficialTemplate(
+  sop: LinkedSop | null | undefined,
+  options?: PickOfficialTemplateOptions,
+): OfficialTemplate | null {
   const stacks = detectedStacks(sop);
+  for (const stack of options?.extraStacks || []) {
+    const normalized = stack.trim();
+    if (normalized) stacks.add(normalized);
+  }
+  const preferred = options?.preferredStack?.trim();
+  if (preferred && stacks.has(preferred)) {
+    const match = OFFICIAL_TEMPLATES.find((template) => template.stack === preferred);
+    if (match) return match;
+  }
   for (const template of OFFICIAL_TEMPLATES) {
     if (stacks.has(template.stack)) return template;
   }
   return null;
 }
 
+export interface DeployHoldOptions {
+  /**
+   * When set, only pending runnable checks whose `stack` is in this list may
+   * hold Deploy (activated Capability Packs). Omit to use all SOP stack checks.
+   */
+  activatedHoldStacks?: Iterable<string>;
+}
+
 export function deployHoldReason(
   sop: LinkedSop | null | undefined,
   completedIds: Iterable<string>,
   viewer: StudioViewer = 'anonymous',
+  options?: DeployHoldOptions,
 ): string | null {
-  const pending = stackCheckItems(sop).filter(
-    (item) => stackCheckStatus(item, completedIds, viewer) === 'pending',
-  );
+  const holdStacks = options?.activatedHoldStacks
+    ? new Set([...options.activatedHoldStacks])
+    : null;
+  const pending = stackCheckItems(sop).filter((item) => {
+    if (stackCheckStatus(item, completedIds, viewer) !== 'pending') return false;
+    if (holdStacks && (!item.stack || !holdStacks.has(item.stack))) return false;
+    return true;
+  });
   if (pending.length === 0) return null;
   return `Production is held until ${pending.length} stack check(s) pass. Next: ${pending[0].title}`;
 }
@@ -249,8 +295,9 @@ CLI source: ${template.repo}
 export function officialTemplateFiles(
   projectName: string,
   sop: LinkedSop | null | undefined,
+  options?: PickOfficialTemplateOptions,
 ): Record<string, string> {
-  const template = pickOfficialTemplate(sop);
+  const template = pickOfficialTemplate(sop, options);
   if (!template) return {};
   if (template.id === 'vercel-next') {
     return {

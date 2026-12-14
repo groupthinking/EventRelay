@@ -147,9 +147,9 @@ flowchart TD
 ### Pass 3 — Intent + Capability Pack Manifest
 
 - Compile Linked SOP: named steps, implied “required by intent,” stack checks only for detected stacks.
-- Emit `CapabilityPackManifest`:
+- Emit `CapabilityPackManifest` via [`capability-packs.ts`](../../apps/web/src/lib/capability-packs.ts) (policy: [STAGE_GATED_SKILL_PACKS.md](./STAGE_GATED_SKILL_PACKS.md)):
   - **Always-on core:** evidence/provenance, intent checklist, no placeholder secrets.
-  - **Conditional packs:** database, Vercel/functions/CI, design-system, CE dogfood/browser, Agent SDK, Cursor SDK, X/XDK — only when entities/stacks require them (operator may force-add).
+  - **Conditional packs:** database, Vercel/functions/CI, design-system, CE dogfood/browser, Agent SDK, Cursor SDK, X/XDK — only when entities/stacks require them (Studio **Add pack** may force-add).
 - This is where the old “AlwaysOn / Conditional” idea lives — **as a manifest**, after safety, not instead of the graph.
 
 ### Pass 4 — Generate (one family)

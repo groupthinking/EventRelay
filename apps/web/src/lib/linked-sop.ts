@@ -258,6 +258,24 @@ export const OFFICIAL_CATALOG: CatalogEntry[] = [
     stack: 'mcp',
   },
   {
+    name: 'X',
+    // API/developer intent only — bare "Twitter" / "x.com" outros must not
+    // create an X entity or select the XDK starter.
+    aliases: ['x api', 'twitter api', 'x developer', 'developer.x.com'],
+    kind: 'platform',
+    officialUrl: 'https://developer.x.com',
+    docsUrl: 'https://docs.x.com',
+    stack: 'x',
+  },
+  {
+    name: 'XDK',
+    aliases: ['xdk', 'xdk-python', 'xdk typescript', 'xdevplatform/xdk'],
+    kind: 'tool',
+    officialUrl: 'https://github.com/xdevplatform/xdk',
+    docsUrl: 'https://github.com/xdevplatform/xdk',
+    stack: 'x',
+  },
+  {
     name: 'FastAPI',
     aliases: ['fastapi'],
     kind: 'tool',
@@ -462,6 +480,28 @@ export function applyPackStackChecks(
       ...sop.checklist.filter((item) => item.source !== 'stack'),
       ...stackChecksFromPackTools(packTools),
     ],
+  };
+}
+
+/**
+ * Re-scan stored transcript/evidence against the current OFFICIAL_CATALOG and
+ * merge any newly recognized entities into a saved Linked SOP. Preserves the
+ * original steps and entity order; used so older saved runs pick up catalog
+ * additions (e.g. X/XDK) without dropping operator SOP edits.
+ */
+export function refreshLinkedSopCatalogEntities(
+  sop: LinkedSop,
+  evidence: Pick<LinkedSopInput, 'transcript' | 'segments' | 'topics' | 'events' | 'actions'>,
+): LinkedSop {
+  const fresh = compileLinkedSop(evidence);
+  const byName = new Map<string, LinkedEntity>();
+  for (const entity of sop.entities) byName.set(entity.name, entity);
+  for (const entity of fresh.entities) {
+    if (!byName.has(entity.name)) byName.set(entity.name, entity);
+  }
+  return {
+    ...sop,
+    entities: [...byName.values()],
   };
 }
 

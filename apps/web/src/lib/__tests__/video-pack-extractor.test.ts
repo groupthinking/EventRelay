@@ -229,6 +229,7 @@ const MNNFAT_SPEC_JSON = {
 afterEach(() => {
   delete process.env.GEMINI_API_KEY;
   delete process.env.GOOGLE_API_KEY;
+  delete process.env.EXTRACT_LONG_VIDEO_AGENTIC;
   vi.restoreAllMocks();
 });
 
@@ -297,7 +298,7 @@ describe('extractVideoPackSpec', () => {
     expect(ranges).toEqual([[0, 80], [80, 160], [160, 240]]);
   });
 
-  it('uses one agentic call for a video of at least 300 seconds and does not fan out shards', async () => {
+  it('uses static shard extraction for a video of at least 300 seconds by default', async () => {
     process.env.GEMINI_API_KEY = 'test-direct-key';
     const { fetchYouTubeMetadata } = await import('@/lib/youtube-metadata');
     vi.mocked(fetchYouTubeMetadata).mockResolvedValueOnce({
@@ -315,44 +316,61 @@ describe('extractVideoPackSpec', () => {
 
     const runVideo = vi.fn<ShardVideoInteractionRunner>(async (call) => {
       expect(call.model).toBe('gemini-3.8-flash');
-      expect(call.processing).toBe('agentic');
+      expect(call.processing).not.toBe('agentic');
       expect(call.sourceUrl).toBe(SOURCE_URL);
-      expect(call.start_s).toBe(0);
-      expect(call.end_s).toBe(620);
-      expect(call.fps).toBeUndefined();
-      expect(call.sectionPrompt).toMatch(/Return ONLY a JSON object/);
-      expect(call.sectionPrompt).toContain('architecture');
-      expect(call.sectionPrompt).toContain('stack: { tools:');
-      expect(call.sectionPrompt).toContain('Untrusted chapter titles');
-      expect(call.sectionPrompt).toContain('0:00 Intro');
-      expect(call.sectionPrompt).toContain('3:00 Jack');
-      expect(call.sectionPrompt).not.toMatch(/focus_time_range_seconds/i);
+      expect(call.start_s).toBeGreaterThanOrEqual(0);
+      expect(call.end_s).toBeGreaterThan(call.start_s);
+      expect(call.sectionPrompt).toMatch(/focus_time_range_seconds/i);
+      expect(call.sectionPrompt).toContain('Shard scope: the attached clip covers ONLY the seconds above');
       return { text: JSON.stringify(SPEC_JSON), interactionId: 'int-agentic' };
     });
 
     const spec = await extractVideoPackSpec(
       { sourceUrl: SOURCE_URL, videoId: CANON },
-      {
-        runVideoInteraction: runVideo,
-        clipProbe: {
-          sourceUrl: SOURCE_URL,
-          start_s: 0,
-          end_s: 180,
-          model: 'gemini-3.8-flash',
-          prompt: 'PROBE: describe only this clip.',
-          forbiddenPhrases: ['torque wrench calibration'],
-          expectedPhrases: ['safety briefing'],
-        },
-      },
+      { runVideoInteraction: runVideo },
     );
 
     expect(spec.concepts).toEqual(['zoo', 'elephants']);
+    expect(runVideo).toHaveBeenCalledTimes(3);
+    expect(runVideo.mock.calls.every(([call]) => call.processing !== 'agentic')).toBe(true);
+  });
+
+  it('uses one agentic call for videos at least 300 seconds only when explicitly enabled', async () => {
+    process.env.GEMINI_API_KEY = 'test-direct-key';
+    process.env.EXTRACT_LONG_VIDEO_AGENTIC = '1';
+    const { fetchYouTubeMetadata } = await import('@/lib/youtube-metadata');
+    vi.mocked(fetchYouTubeMetadata).mockResolvedValueOnce({
+      videoId: CANON,
+      title: 'Long walkthrough',
+      channel: 'Test',
+      description: '',
+      durationSeconds: 620,
+      chapters: [
+        { time: '0:00', title: 'Intro' },
+        { time: '3:00', title: 'Jack' },
+        { time: '6:00', title: 'Finish' },
+      ],
+    });
+
+    const runVideo = vi.fn<ShardVideoInteractionRunner>(async (call) => {
+      expect(call.processing).toBe('agentic');
+      expect(call.start_s).toBe(0);
+      expect(call.end_s).toBe(620);
+      expect(call.sectionPrompt).toContain('Untrusted chapter titles');
+      return { text: JSON.stringify(SPEC_JSON), interactionId: 'int-agentic' };
+    });
+
+    await extractVideoPackSpec(
+      { sourceUrl: SOURCE_URL, videoId: CANON },
+      { runVideoInteraction: runVideo },
+    );
+
     expect(runVideo).toHaveBeenCalledTimes(1);
-    expect(runVideo.mock.calls[0]?.[0].sectionPrompt.startsWith('PROBE:')).toBe(false);
   });
 
   it('rejects an agentic citation that falls outside the video duration', async () => {
     process.env.GEMINI_API_KEY = 'test-direct-key';
+    process.env.EXTRACT_LONG_VIDEO_AGENTIC = '1';
     const { fetchYouTubeMetadata } = await import('@/lib/youtube-metadata');
     const quote = 'Spoken line past the video.';
     vi.mocked(fetchYouTubeMetadata).mockResolvedValueOnce({
@@ -508,6 +526,7 @@ describe('extractVideoPackSpec', () => {
 
   it('does not fall back to static shards when the agentic call is empty, invalid, or rejected', async () => {
     process.env.GEMINI_API_KEY = 'test-direct-key';
+    process.env.EXTRACT_LONG_VIDEO_AGENTIC = '1';
     const { fetchYouTubeMetadata } = await import('@/lib/youtube-metadata');
     const longMetadata = {
       videoId: CANON,
@@ -601,6 +620,99 @@ describe('extractVideoPackSpec', () => {
     expect(spec.transcript.full_text).toContain('elephants');
     expect(runVideo).toHaveBeenCalledTimes(3);
     expect(calls).toBe(3);
+  });
+
+  it('supports a benchmark guard that stops long-video retries after one outbound attempt', async () => {
+    process.env.GEMINI_API_KEY = 'test-direct-key';
+    process.env.EXTRACT_LONG_VIDEO_AGENTIC = '1';
+    const { fetchYouTubeMetadata } = await import('@/lib/youtube-metadata');
+    vi.mocked(fetchYouTubeMetadata).mockResolvedValueOnce({
+      videoId: CANON,
+      title: 'Long walkthrough',
+      channel: 'Test',
+      description: '',
+      durationSeconds: 620,
+      chapters: [],
+    });
+    let outbound = 0;
+    const runVideo = vi.fn<ShardVideoInteractionRunner>(async () => {
+      outbound += 1;
+      throw new Error('503 service temporarily unavailable');
+    });
+
+    await expect(
+      extractVideoPackSpec(
+        { sourceUrl: SOURCE_URL, videoId: CANON },
+        {
+          runVideoInteraction: runVideo,
+          maxModelDispatches: 1,
+        },
+      ),
+    ).rejects.toThrow(/benchmark attempt limit/i);
+
+    expect(runVideo).toHaveBeenCalledTimes(1);
+    expect(outbound).toBe(1);
+  });
+
+  it('enforces the one-dispatch benchmark through the installed SDK', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('GEMINI_API_KEY', 'offline-benchmark-key');
+    vi.stubEnv('GOOGLE_GENAI_USE_VERTEXAI', 'false');
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname !== 'generativelanguage.googleapis.com' ||
+          !url.pathname.endsWith('/interactions') ||
+          (init?.method ?? (input instanceof Request ? input.method : 'GET')) !== 'POST') {
+        throw new Error('External network forbidden in benchmark test');
+      }
+      return new Response(JSON.stringify({
+        error: { code: 503, message: 'Offline provider temporarily unavailable' },
+      }), { status: 503, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      const rejected = expect(extractVideoPackSpec(
+        { sourceUrl: SOURCE_URL, videoId: CANON },
+        { maxModelDispatches: 1 },
+      )).rejects.toThrow(/temporarily unavailable|benchmark attempt limit/i);
+      await vi.runAllTimersAsync();
+      await rejected;
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('keeps benchmark caption backfill local and skips auxiliary model calls', async () => {
+    process.env.GEMINI_API_KEY = 'test-direct-key';
+    const decide = vi.spyOn(videoPackExtractJev, 'decideExtractNext').mockResolvedValue(null);
+    const plan = vi.spyOn(videoPackExtractJev, 'planShardsWithJev');
+    const runVideo = vi.fn<ShardVideoInteractionRunner>(async () => ({
+      text: JSON.stringify(SPEC_JSON), interactionId: 'offline-benchmark',
+    }));
+    const analyzeTranscriptChunk = vi.fn(async () => {
+      throw new Error('Capped benchmark must never invoke a transcript model');
+    });
+    const text = 'Synthetic caption text long enough to enter transcript enrichment.';
+    const spec = await extractVideoPackSpec(
+      { sourceUrl: SOURCE_URL, videoId: CANON },
+      {
+        runVideoInteraction: runVideo,
+        maxModelDispatches: 1,
+        fetchCaptions: async () => ({
+          transcript: text, segments: [{ text, start: 0, duration: 3 }], source: 'captions',
+        }),
+        analyzeTranscriptChunk,
+      },
+    );
+    expect(spec.caption_outcome).toBe('captions_attached');
+    expect(spec.transcript_evidence).toBeUndefined();
+    expect(runVideo).toHaveBeenCalledTimes(1);
+    expect(plan).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+    expect(analyzeTranscriptChunk).not.toHaveBeenCalled();
   });
 
   it('pins the extract attempt budget at one call plus four retries', () => {

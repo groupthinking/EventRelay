@@ -17,6 +17,7 @@ const PUBLIC_API_PREFIXES = [
 
 /** Exact public API paths (prefix match would over-expose siblings). */
 const PUBLIC_API_EXACT = new Set([
+  '/api/home/videos', // Read-only public channel feed for the homepage carousel.
   // Stripe webhook verifies signature itself — must not require a user session.
   '/api/billing/webhook',
   // Free-tier status + acquisition checkout are pre-login surfaces.
