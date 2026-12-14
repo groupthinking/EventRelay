@@ -57,6 +57,13 @@ jobs:
               "" \
               "_Unavailable: this checkout predates scripts/ci/agent_inventory.py._" \
               > "$RUNNER_TEMP/agent-inventory.md"
+            # Older checkouts also lack the tracked .gitignore rule. Resolve
+            # Git's metadata path so this works in normal and linked checkouts.
+            exclude_file="$(git rev-parse --git-path info/exclude)"
+            mkdir -p "$(dirname "$exclude_file")"
+            if ! grep -qxF '/.agent-inventory.md' "$exclude_file" 2>/dev/null; then
+              printf '\n%s\n' '/.agent-inventory.md' >> "$exclude_file"
+            fi
           fi
 
       - name: Expose inventory to the agent
