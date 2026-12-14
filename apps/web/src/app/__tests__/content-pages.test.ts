@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -63,7 +65,8 @@ describe('content pages', () => {
 
   it('limits the API FAQ cache promise to current ready packs', () => {
     const html = renderToStaticMarkup(createElement(BuyerPage));
-    const script = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1];
+    const document = new DOMParser().parseFromString(html, 'text/html');
+    const script = document.querySelector('script[type="application/ld+json"]')?.textContent;
     expect(script).toBeDefined();
     const faq = JSON.parse(script!);
     const answer = faq.mainEntity.find(
@@ -74,8 +77,11 @@ describe('content pages', () => {
     expect(answer).toContain('Retry-After');
     expect(answer).toContain('HTTP 503');
     expect(answer).not.toContain('A video that has already been extracted returns from cache');
-    const visibleHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
-    expect(visibleHtml).toContain(answer);
+    const question = Array.from(document.querySelectorAll('dt')).find(
+      (item) => item.textContent === 'Does the API need a key?',
+    );
+    expect(question?.nextElementSibling?.tagName).toBe('DD');
+    expect(question?.nextElementSibling?.textContent).toBe(answer);
   });
 
   it('describes the extraction model and optional task evidence accurately', () => {
