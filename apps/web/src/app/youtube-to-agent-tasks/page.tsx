@@ -42,7 +42,7 @@ const FAQ: readonly FaqItem[] = [
   {
     question: 'Does the API need a key?',
     answer:
-      'The Video Pack endpoints do not take an API key. A video that has already been extracted returns from cache. HTTP 402 means the free extraction limit was reached (sign in or upgrade). HTTP 429 can indicate short-window throttling, a daily limit, or global daily capacity. Check the response body and Retry-After before retrying.',
+      'The Video Pack endpoints do not take an API key. A current ready pack is returned from cache; outdated packs can require quota-controlled re-extraction. HTTP 402 means the free extraction limit was reached (sign in or upgrade). HTTP 429 can indicate short-window throttling, a daily limit, or global daily capacity. Check the response body and Retry-After before retrying. HTTP 503 can indicate a temporary admission or extraction failure.',
   },
   {
     question: 'Is this the same as uvai.dev?',

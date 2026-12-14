@@ -61,6 +61,23 @@ describe('content pages', () => {
     expect(text).toContain('Review tasks missing citations or checks');
   });
 
+  it('limits the API FAQ cache promise to current ready packs', () => {
+    const html = renderToStaticMarkup(createElement(BuyerPage));
+    const script = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1];
+    expect(script).toBeDefined();
+    const faq = JSON.parse(script!);
+    const answer = faq.mainEntity.find(
+      (item: { name: string }) => item.name === 'Does the API need a key?',
+    ).acceptedAnswer.text;
+    expect(answer).toContain('A current ready pack is returned from cache');
+    expect(answer).toContain('outdated packs can require quota-controlled re-extraction');
+    expect(answer).toContain('Retry-After');
+    expect(answer).toContain('HTTP 503');
+    expect(answer).not.toContain('A video that has already been extracted returns from cache');
+    const visibleHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '');
+    expect(visibleHtml).toContain(answer);
+  });
+
   it('describes the extraction model and optional task evidence accurately', () => {
     const text = renderToStaticMarkup(createElement(ComparePage));
     expect(text).toContain('Gemini 3.8 Flash');
