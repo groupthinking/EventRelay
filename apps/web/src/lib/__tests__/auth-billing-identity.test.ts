@@ -27,6 +27,14 @@ describe('OAuth billing identity claims', () => {
     const token = await jwt({ ...structuredClone(callback), profile: { ...callback.profile, sub: 'someone-else' } });
     expect(token).not.toHaveProperty('billingAccountId');
   });
+  it('stamps only OAuth callbacks, not rolling JWT refreshes or client updates', async () => {
+    const fresh = await jwt(structuredClone(callback));
+    expect(fresh.billingOAuthVerifiedAt).toEqual(expect.any(Number));
+    const refreshed = await jwt({ token: fresh, trigger: 'update', session: { billingOAuthVerifiedAt: Date.now() + 60_000 } } as Parameters<typeof jwt>[0]);
+    expect(refreshed.billingOAuthVerifiedAt).toBe(fresh.billingOAuthVerifiedAt);
+    const forged = await jwt({ token: {}, trigger: 'update', session: { billingOAuthVerifiedAt: Date.now() } } as Parameters<typeof jwt>[0]);
+    expect(forged).not.toHaveProperty('billingOAuthVerifiedAt');
+  });
   it('does not upgrade legacy sessions during refresh', async () => {
     const token = await jwt({ token: { sub: 'buyer', email: 'buyer@example.com' } } as Parameters<typeof jwt>[0]);
     expect(token).not.toHaveProperty('billingAccountId');

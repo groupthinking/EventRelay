@@ -13,7 +13,7 @@ const redisSet = vi.hoisted(() => vi.fn(async (_key: string, _value: unknown) =>
 vi.mock('@upstash/redis', () => ({
   Redis: function Redis() {
     return {
-      set: redisSet,
+      eval: async (script: string, keys: string[]) => keys.length === 2 ? null : redisSet(script, keys),
       get: vi.fn(async () => null),
     };
   },
@@ -32,7 +32,7 @@ let tempDir = '';
 beforeEach(async () => {
   resetEntitlementStoreForTests();
   redisSet.mockReset();
-  redisSet.mockResolvedValue('OK');
+  redisSet.mockResolvedValue('ok');
   tempDir = await mkdtemp(path.join(tmpdir(), 'er-entitlement-store-'));
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://example.upstash.io');
@@ -57,7 +57,7 @@ describe('saveEntitlement', () => {
     await saveEntitlement(record);
 
     expect(redisSet).toHaveBeenCalledTimes(1);
-    expect(redisSet.mock.calls[0]?.[0]).toBe('er:entitlement:pro@example.com');
+    expect(redisSet.mock.calls[0]?.[1]).toContain('er:entitlement:pro@example.com');
   });
 
   it('surfaces redis.set failures', async () => {

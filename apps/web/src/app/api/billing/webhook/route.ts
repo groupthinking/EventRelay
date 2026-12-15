@@ -60,6 +60,32 @@ export async function POST(req: NextRequest) {
         await syncFromSubscription(sub);
         break;
       }
+      case 'invoice.paid':
+      case 'invoice.payment_failed': {
+        const stripe = getStripeClient();
+        const invoice = await stripe.invoices.retrieve((event.data.object as Stripe.Invoice).id);
+        const subscription = invoice.parent?.subscription_details?.subscription;
+        const subscriptionId = typeof subscription === 'string' ? subscription : subscription?.id;
+        if (subscriptionId) await syncFromSubscription(await stripe.subscriptions.retrieve(subscriptionId));
+        break;
+      }
+      case 'charge.refunded':
+      case 'charge.dispute.created':
+      case 'charge.dispute.closed': {
+        const stripe = getStripeClient();
+        const source = event.data.object as Stripe.Charge | Stripe.Dispute;
+        const chargeId = source.object === 'charge' ? source.id : typeof source.charge === 'string' ? source.charge : source.charge.id;
+        const charge = await stripe.charges.retrieve(chargeId);
+        const customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer?.id;
+        if (customerId) {
+          const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 });
+          if (subscriptions.has_more) throw new Error('recovery_customer_inventory_incomplete');
+          for (const subscription of subscriptions.data) {
+            if (subscription.metadata.billing_relink_operation) await syncFromSubscription(subscription);
+          }
+        }
+        break;
+      }
       default:
         kaizenObserve('billing', 'webhook_ignored', `Unhandled type ${event.type}`);
     }

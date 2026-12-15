@@ -98,11 +98,13 @@ export const authOptions: NextAuthOptions = {
       if (account) {
         delete token.billingAccountId;
         delete token.billingEmailVerified;
+        delete token.billingOAuthVerifiedAt;
         if (account.provider === 'google' && account.providerAccountId &&
             profile && 'email_verified' in profile && profile.email_verified === true &&
             profile.sub === account.providerAccountId && profile.email === user?.email) {
           token.billingAccountId = `google:${account.providerAccountId}`;
           token.billingEmailVerified = true;
+          token.billingOAuthVerifiedAt = Date.now();
         }
       }
       if (user) {

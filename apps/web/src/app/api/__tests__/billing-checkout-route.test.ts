@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
 import { billingIdentity } from '@/test/billing-fixtures';
+import { purchaseState } from '@/lib/billing/purchase-guard';
+vi.mock('@/lib/billing/purchase-guard', () => ({ purchaseState: vi.fn().mockResolvedValue('available') }));
 
 vi.mock('@/lib/billing/billing-context', () => ({ resolveTrustedBillingIdentity: vi.fn() }));
 beforeEach(() => {
@@ -31,6 +33,20 @@ afterEach(() => {
 });
 
 describe('POST /api/billing/checkout', () => {
+  it.each(['already_subscribed', 'review_pending', 'recovery_required'] as const)('refuses duplicate purchase state %s before Turnstile and Stripe', async (state) => {
+    vi.mocked(purchaseState).mockResolvedValueOnce(state);
+    const res = await POST(new NextRequest('http://localhost/api/billing/checkout', { method: 'POST', body: '{}' }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ code: state, error: state });
+    expect(createProCheckoutSession).not.toHaveBeenCalled();
+    expect(verifyTurnstileToken).not.toHaveBeenCalled();
+  });
+  it('fails closed when duplicate checks are unavailable', async () => {
+    vi.mocked(purchaseState).mockRejectedValueOnce(new Error('storage unavailable'));
+    const res = await POST(new NextRequest('http://localhost/api/billing/checkout', { method: 'POST', body: '{}' }));
+    expect(res.status).toBe(503);
+    expect(createProCheckoutSession).not.toHaveBeenCalled();
+  });
   it('rejects unauthenticated identity before Turnstile or Stripe', async () => {
     vi.mocked(resolveTrustedBillingIdentity).mockResolvedValue(null);
     const res = await POST(new NextRequest('http://localhost/api/billing/checkout', {

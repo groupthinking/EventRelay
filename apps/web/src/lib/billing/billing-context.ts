@@ -21,6 +21,16 @@ export async function resolveTrustedBillingIdentity(request: Request): Promise<B
   }
 }
 
+export async function resolveFreshBillingIdentity(request: Request): Promise<(BillingIdentity & { oauthVerifiedAt: number }) | null> {
+  const identity = await resolveTrustedBillingIdentity(request);
+  if (!identity) return null;
+  const token = await getNextAuthJwtFromRequest(request, process.env.NEXTAUTH_SECRET!);
+  const verifiedAt = token?.billingOAuthVerifiedAt;
+  if (typeof verifiedAt !== 'number' || !Number.isSafeInteger(verifiedAt) ||
+      verifiedAt > Date.now() || Date.now() - verifiedAt > 10 * 60 * 1000) return null;
+  return { ...identity, oauthVerifiedAt: verifiedAt };
+}
+
 /** Email is a lookup key, never ownership proof. Legacy guest cookies are ignored. */
 export async function resolveTrustedBillingEmail(request: Request): Promise<string | null> {
   const identity = await resolveTrustedBillingIdentity(request);

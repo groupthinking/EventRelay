@@ -19,7 +19,7 @@ describe('account-bound subscription fulfillment', () => {
     const session = boundSession();
     expect(entitlementFromCheckoutSession(session)).toMatchObject(billingIdentity);
     expect(await activateFromCheckoutSession(session)).toMatchObject({ ...billingIdentity, plan: 'pro' });
-    expect(saveEntitlement).toHaveBeenCalledWith(expect.objectContaining(billingIdentity));
+    expect(saveEntitlement).toHaveBeenCalledWith(expect.objectContaining(billingIdentity), null);
     expect(linkCheckoutActivation).toHaveBeenCalledWith(session.id, expect.objectContaining(billingIdentity));
     expect(stripe.customersList).not.toHaveBeenCalled();
   });
@@ -56,9 +56,10 @@ describe('account-bound subscription fulfillment', () => {
     expect(await activateFromCheckoutSession(boundSession())).toMatchObject({ plan: 'free' });
     expect(saveEntitlement).not.toHaveBeenCalled();
   });
-  it('allows a new paid subscription after cancellation', async () => {
+  it('holds replacement subscriptions rather than overwriting purchase ownership', async () => {
     vi.mocked(getEntitlement).mockResolvedValue({ ...entitlementFromSubscription(boundSubscription())!, stripeSubscriptionId: 'sub_old', plan: 'free', status: 'canceled' });
-    expect(await activateFromCheckoutSession(boundSession())).toMatchObject({ plan: 'pro', stripeSubscriptionId: 'sub_bound' });
+    expect(await activateFromCheckoutSession(boundSession())).toBeNull();
+    expect(saveEntitlement).not.toHaveBeenCalled();
   });
   it('ignores unbound subscription events even if their email matches', async () => {
     const sub = boundSubscription();

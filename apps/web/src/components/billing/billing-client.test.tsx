@@ -10,7 +10,9 @@ const navigation = vi.hoisted(() => ({ query: '', replace: vi.fn(), push: vi.fn(
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(navigation.query), useRouter: () => navigation }));
 const fetchMock = vi.fn();
 const response = (status: number, body: unknown) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
-const activation = () => render(<SWRConfig value={{ provider: () => new Map() }}><CheckoutSuccessActivator /></SWRConfig>);
+const billingUI = (ui: React.ReactNode) => render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>);
+const activation = () => billingUI(<CheckoutSuccessActivator />);
+vi.mock('next-auth/react', () => ({ signIn: vi.fn() }));
 
 beforeEach(() => {
   navigation.query = 'checkout=success&session_id=cs_owner';
@@ -58,18 +60,43 @@ describe('billing account sign-in handoffs', () => {
     script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     document.head.appendChild(script);
     window.turnstile = { render: vi.fn((_element, options) => { options.callback('test-token'); return 'widget'; }), reset: vi.fn(), remove: vi.fn() };
-    fetchMock.mockResolvedValue(response(401, { code: 'billing_identity_required' }));
-    render(<ProCheckoutButton annual={false} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue to secure checkout' }));
-    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/login?callbackUrl=%2Fpricing'));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-  it('reauthenticates an expired renewal session instead of continuing checkout', async () => {
     fetchMock.mockImplementation(async (url: string) => url.endsWith('/status')
-      ? response(200, { plan: 'pro', email: 'owner@example.com', renewalEligible: true, status: 'active' })
-      : response(401, { code: 'billing_identity_required' }));
-    render(<ProRenewPanel annual={false} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Renew Pro subscription' }));
+      ? response(200, { plan: 'free', recovery: 'available' }) : response(401, { code: 'billing_identity_required' }));
+    billingUI(<ProCheckoutButton annual={false} />);
+    const button = await screen.findByRole('button', { name: 'Continue to secure checkout' });
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(button);
     await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/login?callbackUrl=%2Fpricing'));
+    expect(fetchMock).toHaveBeenCalledWith('/api/billing/checkout', expect.anything());
+  });
+  it('signs in anonymous recovery claimants without starting checkout', async () => {
+    fetchMock.mockImplementation(async (url: string) => url.endsWith('/status')
+      ? response(200, { plan: 'free', email: null, recovery: 'available' })
+      : response(401, { code: 'billing_identity_required' }));
+    billingUI(<ProRenewPanel annual={false} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Recover existing subscription' }));
+    await waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/login?callbackUrl=%2Fpricing'));
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/billing/renew')).toBe(false);
+  });
+  it('shows a pending receipt without suggesting repurchase or exposing purchase IDs', async () => {
+    let requested = false;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/status')) return response(200, { plan: 'free', recovery: requested ? 'review_pending' : 'recovery_required' });
+      requested = true;
+      return response(202, { receipt: 'opaque-identity-receipt', expiresAt: Date.now() + 3600_000 });
+    });
+    billingUI(<><ProCheckoutButton annual={false} /><ProRenewPanel annual={false} /></>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Recover existing subscription' }));
+    expect(await screen.findByText('opaque-identity-receipt')).toBeTruthy();
+    expect(await screen.findByText('Subscription review pending')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue to secure checkout' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Renew Pro subscription' })).toBeNull();
+  });
+  it('shows recovered access without a new payment action', async () => {
+    fetchMock.mockResolvedValue(response(200, { plan: 'pro', recovery: 'already_subscribed', status: 'active' }));
+    billingUI(<><ProCheckoutButton annual={false} /><ProRenewPanel annual={false} /></>);
+    expect(await screen.findByText('Your existing subscription is active')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Recover existing subscription' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue to secure checkout' })).toBeNull();
   });
 });

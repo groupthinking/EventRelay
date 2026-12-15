@@ -6,6 +6,8 @@ import { linkCheckoutActivation } from './checkout-session-store';
 import { kaizenObserve } from './kaizen-trace';
 import { getStripeClient } from './stripe-checkout';
 import { billingOwner, checkoutOwner } from './account-binding';
+import { deferRelinkingSubscription } from './recovery-store';
+import { recoveredSubscriptionPaid } from './recovered-subscription';
 
 export function entitlementFromCheckoutSession(session: Stripe.Checkout.Session): EntitlementRecord | null {
   const owner = checkoutOwner(session);
@@ -43,32 +45,40 @@ export function entitlementFromSubscription(sub: Stripe.Subscription): Entitleme
 export async function activateFromCheckoutSession(session: Stripe.Checkout.Session): Promise<EntitlementRecord | null> {
   const record = entitlementFromCheckoutSession(session);
   if (!record?.stripeSubscriptionId) return null;
-  // Fetch current state for browser activation, webhook retries, and stale events alike.
+  await deferRelinkingSubscription(record.stripeSubscriptionId);
+  const existing = await getEntitlement(record.email);
+  // Fetch current state after the CAS snapshot so a racing cancellation invalidates this write.
   const sub = await getStripeClient().subscriptions.retrieve(record.stripeSubscriptionId);
   const current = entitlementFromSubscription(sub);
   if (!current || current.accountId !== record.accountId || current.email !== record.email ||
       current.stripeCustomerId !== record.stripeCustomerId || current.plan !== 'pro') return null;
 
-  const existing = await getEntitlement(record.email);
-  if (existing?.accountId && existing.accountId !== record.accountId) return null;
+  if (existing && (existing.accountId !== record.accountId ||
+      existing.stripeSubscriptionId && existing.stripeSubscriptionId !== record.stripeSubscriptionId)) return null;
   if (existing?.stripeSubscriptionId === record.stripeSubscriptionId && existing.plan !== 'pro') return existing;
-  const saved = await saveEntitlement(current);
+  const saved = await saveEntitlement(current, existing);
   if (session.id) await linkCheckoutActivation(session.id, saved);
   kaizenObserve('billing', 'pro_activated', `Pro activated for account ${saved.accountId}`);
   return saved;
 }
 
 export async function syncFromSubscription(sub: Stripe.Subscription): Promise<EntitlementRecord | null> {
+  await deferRelinkingSubscription(sub.id);
   // Never recover ownership from contact email, including customer expansion/search.
-  if (!billingOwner(sub.metadata)) return null;
+  const owner = billingOwner(sub.metadata);
+  if (!owner) return null;
+  const existing = await getEntitlement(owner.email);
   const latest = await getStripeClient().subscriptions.retrieve(sub.id);
   const record = entitlementFromSubscription(latest);
-  if (!record) return null;
-  const existing = await getEntitlement(record.email);
+  if (!record || record.email !== owner.email || record.accountId !== owner.accountId) return null;
   // Subscription events update only a previously fulfilled, account-bound purchase.
   if (!existing || existing.accountId !== record.accountId || existing.stripeSubscriptionId !== record.stripeSubscriptionId ||
       existing.stripeCustomerId !== record.stripeCustomerId) return null;
-  const saved = await saveEntitlement(record);
+  if (record.plan === 'pro' && !await recoveredSubscriptionPaid(getStripeClient(), latest)) {
+    record.plan = 'free';
+    record.status = 'inactive';
+  }
+  const saved = await saveEntitlement(record, existing);
   kaizenObserve('billing', 'subscription_synced', `Synced account ${saved.accountId} plan=${saved.plan}`);
   return saved;
 }

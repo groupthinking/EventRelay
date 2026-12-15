@@ -5,6 +5,8 @@ import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
 import { getEntitlement } from '@/lib/billing/entitlement-store';
 import { createProCheckoutSession } from '@/lib/billing/stripe-checkout';
 import { billingIdentity } from '@/test/billing-fixtures';
+import { getPendingRecovery } from '@/lib/billing/recovery-store';
+vi.mock('@/lib/billing/recovery-store', async (original) => ({ ...await original<typeof import('@/lib/billing/recovery-store')>(), getPendingRecovery: vi.fn().mockResolvedValue(null) }));
 
 vi.mock('@/lib/billing/billing-context', () => ({ resolveTrustedBillingIdentity: vi.fn() }));
 vi.mock('@/lib/billing/entitlement-store', async (original) => ({ ...await original<typeof import('@/lib/billing/entitlement-store')>(), getEntitlement: vi.fn() }));
@@ -25,10 +27,21 @@ describe('account-bound renewals', () => {
     expect(await response.json()).toEqual({ error: 'billing_identity_required', code: 'billing_identity_required' });
     expect(createProCheckoutSession).not.toHaveBeenCalled();
   });
-  it.each([undefined, 'google:other', billingIdentity.accountId])('only reuses a customer bound to the authenticated owner (%s)', async (accountId) => {
+  it.each([undefined, 'google:other', billingIdentity.accountId])('blocks repurchase of legacy, foreign, and active owned subscriptions (%s)', async (accountId) => {
     vi.mocked(getEntitlement).mockResolvedValue({ email: billingIdentity.email, accountId, plan: 'pro', status: 'active', stripeCustomerId: 'cus_stored', leadModel: 'test', updatedAt: new Date().toISOString() });
-    expect((await POST(request({ annual: true, email: 'victim@example.com', customerId: 'cus_victim' }))).status).toBe(200);
-    expect(createProCheckoutSession).toHaveBeenCalledWith({ annual: true, identity: billingIdentity, customerId: accountId === billingIdentity.accountId ? 'cus_stored' : undefined, flow: 'renewal' });
+    const response = await POST(request({ annual: true, email: 'victim@example.com', customerId: 'cus_victim' }));
+    expect(response.status).toBe(409);
+    expect(await response.text()).not.toContain('cus_stored');
+    expect(createProCheckoutSession).not.toHaveBeenCalled();
+  });
+  it('blocks pending recovery even when the email changed', async () => {
+    vi.mocked(getPendingRecovery).mockResolvedValueOnce({ ...billingIdentity, state: 'pending', receiptHash: 'fixture', expiresAt: 1 });
+    expect((await POST(request())).status).toBe(409);
+    expect(createProCheckoutSession).not.toHaveBeenCalled();
+  });
+  it('preserves checkout for a verified new account', async () => {
+    expect((await POST(request())).status).toBe(200);
+    expect(createProCheckoutSession).toHaveBeenCalledWith({ annual: false, identity: billingIdentity, customerId: undefined, flow: 'renewal' });
   });
   it('keeps provider errors server-side', async () => {
     vi.mocked(createProCheckoutSession).mockRejectedValueOnce(new Error('Invalid API Key sk_live_private'));

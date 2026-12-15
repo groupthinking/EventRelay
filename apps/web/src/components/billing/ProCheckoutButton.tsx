@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { useRouter } from 'next/navigation';
+import { useBillingStatus } from './use-billing-status';
 
 declare global {
   interface Window {
@@ -36,6 +37,8 @@ export default function ProCheckoutButton({
   label = 'Continue to secure checkout',
 }: ProCheckoutButtonProps) {
   const router = useRouter();
+  const { data: billing, error: billingError, isLoading: billingLoading, mutate } = useBillingStatus();
+  const purchaseBlocked = Boolean(billing?.recovery && billing.recovery !== 'available');
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const widgetRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -108,6 +111,11 @@ export default function ProCheckoutButton({
         router.push('/login?callbackUrl=%2Fpricing');
         return;
       }
+      if (res.status === 409) {
+        await mutate();
+        setError('A new purchase is not available. Review your existing subscription below.');
+        return;
+      }
       if (!res.ok) {
         throw new Error(data.error ?? 'checkout_failed');
       }
@@ -126,6 +134,13 @@ export default function ProCheckoutButton({
     } finally {
       setLoading(false);
     }
+  }
+
+  if (purchaseBlocked) {
+    return <p className="text-center text-sm leading-relaxed text-[var(--uvai-ink)]">
+      {billing?.recovery === 'already_subscribed' ? 'Your existing Pro subscription is active.' : 'Please recover or review your existing subscription before purchasing.'}
+      {' '}<a href="#subscription-recovery" className="underline underline-offset-4">View subscription status</a>
+    </p>;
   }
 
   if (!siteKey) {
@@ -147,7 +162,7 @@ export default function ProCheckoutButton({
         type="button"
         data-testid="pro-checkout-button"
         onClick={handleCheckout}
-        disabled={loading || !ready}
+        disabled={loading || !ready || billingLoading || Boolean(billingError)}
         className={clsx(
           'w-full rounded-md bg-[#146ef5] px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#0d5bd9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#146ef5] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--uvai-bg)]',
           (loading || !ready) && 'opacity-60 cursor-not-allowed',

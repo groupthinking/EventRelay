@@ -30,6 +30,12 @@ export default defineConfig({
     // (billing-chat-gating intermittently blew its 5s timeout). Tests that need
     // a key set it explicitly in their own setup, so a blank default is safe.
     env: {
+      STRIPE_SECRET_KEY: '',
+      STRIPE_WEBHOOK_SECRET: '',
+      UPSTASH_REDIS_REST_URL: '',
+      UPSTASH_REDIS_REST_TOKEN: '',
+      KV_REST_API_URL: '',
+      KV_REST_API_TOKEN: '',
       BACKEND_URL: '',
       NEXT_PUBLIC_BACKEND_URL: '',
       NEXT_PUBLIC_API_URL: '',

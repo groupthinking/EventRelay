@@ -9,6 +9,7 @@ import {
   saveEntitlement,
 } from '@/lib/billing/entitlement-store';
 
+vi.mock('@/lib/billing/recovery-store', async (original) => ({ ...await original<typeof import('@/lib/billing/recovery-store')>(), getPendingRecovery: vi.fn().mockResolvedValue(null) }));
 const original = process.env.TEMP_PAYWALL_OFF;
 
 async function statusReq(email?: string): Promise<NextRequest> {

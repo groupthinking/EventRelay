@@ -4,6 +4,7 @@ import { verifyTurnstileToken } from '@/lib/billing/turnstile';
 import { kaizenObserve } from '@/lib/billing/kaizen-trace';
 import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
 import { z } from 'zod';
+import { purchaseState } from '@/lib/billing/purchase-guard';
 
 const checkoutSchema = z.object({
   annual: z.boolean().optional(),
@@ -22,6 +23,14 @@ export async function POST(req: NextRequest) {
     body = parsed.data;
   } catch {
     return NextResponse.json({ error: 'invalid_json', code: 'invalid_json' }, { status: 400 });
+  }
+
+  try {
+    const state = await purchaseState(identity);
+    if (state !== 'available') return NextResponse.json({ code: state, error: state }, { status: 409 });
+  } catch (error) {
+    console.error('[billing] purchase guard unavailable', error instanceof Error ? error.name : 'unknown');
+    return NextResponse.json({ code: 'billing_unavailable' }, { status: 503 });
   }
 
   const turnstile = await verifyTurnstileToken(

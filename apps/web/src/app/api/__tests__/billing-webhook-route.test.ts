@@ -4,9 +4,11 @@ import { POST } from '@/app/api/billing/webhook/route';
 import { getKaizenTraces, resetKaizenTracesForTests } from '@/lib/billing/kaizen-trace';
 
 const constructEvent = vi.fn();
+const lifecycle = vi.hoisted(() => ({ invoice: vi.fn(), subscription: vi.fn(), subscriptions: vi.fn(), charge: vi.fn() }));
 
 vi.mock('@/lib/billing/stripe-checkout', () => ({
-  getStripeClient: () => ({ webhooks: { constructEvent } }),
+  getStripeClient: () => ({ webhooks: { constructEvent }, invoices: { retrieve: lifecycle.invoice },
+    subscriptions: { retrieve: lifecycle.subscription, list: lifecycle.subscriptions }, charges: { retrieve: lifecycle.charge } }),
 }));
 
 vi.mock('@/lib/billing/subscription-events', () => ({
@@ -14,7 +16,7 @@ vi.mock('@/lib/billing/subscription-events', () => ({
   syncFromSubscription: vi.fn(),
 }));
 
-import { activateFromCheckoutSession } from '@/lib/billing/subscription-events';
+import { activateFromCheckoutSession, syncFromSubscription } from '@/lib/billing/subscription-events';
 
 const ORIGINAL_SECRET = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -37,6 +39,29 @@ function webhookRequest(body: string): NextRequest {
     body,
   });
 }
+
+describe('recovered purchase lifecycle callbacks', () => {
+  it.each(['invoice.paid', 'invoice.payment_failed'])('reconciles current subscription for %s', async (type) => {
+    constructEvent.mockReturnValue({ type, data: { object: { id: 'in_current' } } });
+    lifecycle.invoice.mockResolvedValue({ parent: { subscription_details: { subscription: 'sub_current' } } });
+    lifecycle.subscription.mockResolvedValue({ id: 'sub_current' });
+    expect((await POST(webhookRequest('{}'))).status).toBe(200);
+    expect(syncFromSubscription).toHaveBeenCalledWith({ id: 'sub_current' });
+  });
+  it.each(['charge.refunded', 'charge.dispute.created', 'charge.dispute.closed'])('routes %s through current recovered-purchase verification', async (type) => {
+    constructEvent.mockReturnValue({ type, data: { object: type === 'charge.refunded' ? { object: 'charge', id: 'ch_fixture' } : { object: 'dispute', charge: 'ch_fixture' } } });
+    lifecycle.charge.mockResolvedValue({ customer: 'cus_fixture' });
+    lifecycle.subscriptions.mockResolvedValue({ has_more: false, data: [{ id: 'sub_current', metadata: { billing_relink_operation: 'fixture' } }, { id: 'sub_unbound', metadata: {} }] });
+    expect((await POST(webhookRequest('{}'))).status).toBe(200);
+    expect(syncFromSubscription).toHaveBeenCalledWith({ id: 'sub_current', metadata: { billing_relink_operation: 'fixture' } });
+    expect(syncFromSubscription).not.toHaveBeenCalledWith({ id: 'sub_unbound', metadata: {} });
+  });
+  it('retries webhook delivery when a migration is incomplete', async () => {
+    constructEvent.mockReturnValue({ type: 'customer.subscription.updated', data: { object: { id: 'sub_current' } } });
+    vi.mocked(syncFromSubscription).mockRejectedValueOnce(new Error('billing_recovery_in_progress'));
+    expect((await POST(webhookRequest('{}'))).status).toBe(500);
+  });
+});
 
 // This route is on PUBLIC_API_EXACT — unauthenticated, so any internet caller
 // can trigger both failure branches and read the response.

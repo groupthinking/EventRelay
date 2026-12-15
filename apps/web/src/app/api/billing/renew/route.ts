@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createProCheckoutSession } from '@/lib/billing/stripe-checkout';
 import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
 import { z } from 'zod';
+import { purchaseState } from '@/lib/billing/purchase-guard';
 
 const renewalSchema = z.object({ annual: z.boolean().optional() });
 import { getEntitlement } from '@/lib/billing/entitlement-store';
@@ -26,6 +27,14 @@ export async function POST(req: NextRequest) {
       { error: 'billing_identity_required', code: 'billing_identity_required' },
       { status: 401 },
     );
+  }
+
+  try {
+    const state = await purchaseState(identity);
+    if (state !== 'available') return NextResponse.json({ code: state, error: state }, { status: 409 });
+  } catch (error) {
+    console.error('[billing] renewal guard unavailable', error instanceof Error ? error.name : 'unknown');
+    return NextResponse.json({ code: 'billing_unavailable' }, { status: 503 });
   }
 
   const { email } = identity;
