@@ -12,7 +12,7 @@ versioning aims for [SemVer](https://semver.org/).
 ## [Unreleased]
 
 - Reconcile the preview-auth branch with the canonical Home/Studio shell from #2944 while retaining the carousel, inline sample action, homepage contrast preference, and development auth loader (#1058). The loader treats canonical and legacy Google credential names as equivalent so root defaults cannot override an app-local or injected alias. Regression procedure: run the HomePasteForm, DailyVideoCarousel, Nav.template, site-shell-collapse, home-sell-surface, auth-paths, and load-development-auth-env tests; verify the sample link stays inside the Home URL bar and retired onramp files remain absent.
-- Copilot setup tolerates checkouts predating the inventory script and keeps the fallback inventory out of commits, including linked worktrees. Present-script errors still fail setup. Related: #2954, #2955. SOP: [inventory setup](docs/agent-inventory-setup.md).
+- Copilot setup tolerates checkouts predating the inventory script and keeps the fallback inventory out of commits, including linked worktrees. Present-script errors still fail setup. Closes GRV-1136 (#3016). Related: #2954. SOP: [inventory setup](docs/agent-inventory-setup.md).
 
 - Studio checklist progress renders as a React list under the same `uvai:browser-checklist:v1:` key. The unused Add-pack force-add path and the unused Ship hint are gone. Related: #2328.
 - Studio can run a reviewed, video-derived checklist in the browser, with local progress and timestamp links. ZIP download remains separate. See [browser checklist verification](docs/studio-browser-checklist-verification.md); local browser fixture: `vp:v0:auJzb1D-fag`.
