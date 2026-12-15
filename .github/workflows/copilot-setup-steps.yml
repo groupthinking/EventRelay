@@ -57,14 +57,32 @@ jobs:
               "" \
               "_Unavailable: this checkout predates scripts/ci/agent_inventory.py._" \
               > "$RUNNER_TEMP/agent-inventory.md"
-            # Older checkouts also lack the tracked .gitignore rule. Resolve
-            # Git's metadata path so this works in normal and linked checkouts.
-            exclude_file="$(git rev-parse --git-path info/exclude)"
-            mkdir -p "$(dirname "$exclude_file")"
-            if ! grep -qxF '/.agent-inventory.md' "$exclude_file" 2>/dev/null; then
-              printf '\n%s\n' '/.agent-inventory.md' >> "$exclude_file"
-            fi
           fi
 
       - name: Expose inventory to the agent
-        run: cp "$RUNNER_TEMP/agent-inventory.md" "$GITHUB_WORKSPACE/.agent-inventory.md"
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          report=.agent-inventory.md
+          if [ -L "$report" ] || { [ -e "$report" ] && [ ! -f "$report" ]; }; then
+            echo "::error::Expected a regular file at $report."
+            exit 1
+          fi
+
+          # A branch can have the script without the corresponding ignore rule.
+          # Resolve the shared exclude file even in a linked worktree.
+          if ! git check-ignore -q -- "$report"; then
+            if [ -e "$report" ] || git ls-files --error-unmatch -- "$report" >/dev/null 2>&1; then
+              echo "::error::Refusing to replace existing or tracked content at $report."
+              exit 1
+            fi
+            exclude_file="$(git rev-parse --git-path info/exclude)"
+            mkdir -p "$(dirname "$exclude_file")"
+            if ! grep -qxF "/$report" "$exclude_file" 2>/dev/null; then
+              printf '\n%s\n' "/$report" >> "$exclude_file"
+            fi
+            if ! git check-ignore -q -- "$report"; then
+              echo "::error::Git would stage $report. Check the branch's ignore rules."
+              exit 1
+            fi
+          fi
+          cp "$RUNNER_TEMP/agent-inventory.md" "$report"

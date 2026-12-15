@@ -50,12 +50,7 @@ def _git(workspace, *args):
     ).stdout.strip()
 
 
-@pytest.mark.parametrize("linked_worktree", [False, True])
-def test_setup_steps_tolerate_checkout_that_predates_inventory_script(
-    tmp_path, linked_worktree
-):
-    # Copilot runs the default branch's setup steps against the PR head, which
-    # may be a branch created before scripts/ci/agent_inventory.py existed.
+def _checkout(tmp_path, linked_worktree=False):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     _git(workspace, "init", "-q")
@@ -74,9 +69,22 @@ def test_setup_steps_tolerate_checkout_that_predates_inventory_script(
         linked_path = tmp_path / "linked workspace"
         _git(workspace, "worktree", "add", "--detach", str(linked_path), "HEAD")
         workspace = linked_path
+    return workspace
+
+
+def _exclude_file(workspace):
     exclude = Path(_git(workspace, "rev-parse", "--git-path", "info/exclude"))
-    if not exclude.is_absolute():
-        exclude = workspace / exclude
+    return workspace / exclude
+
+
+@pytest.mark.parametrize("linked_worktree", [False, True])
+def test_setup_steps_tolerate_checkout_that_predates_inventory_script(
+    tmp_path, linked_worktree
+):
+    # Copilot runs the default branch's setup steps against the PR head, which
+    # may be a branch created before scripts/ci/agent_inventory.py existed.
+    workspace = _checkout(tmp_path, linked_worktree)
+    exclude = _exclude_file(workspace)
     original_exclude = "# Existing local exclusions\n/user-local.txt"
     exclude.write_text(original_exclude)
     (workspace / "user-local.txt").write_text("Keep this ignored.\n")
@@ -99,11 +107,21 @@ def test_setup_steps_tolerate_checkout_that_predates_inventory_script(
 
     repeated = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
     assert repeated.returncode == 0, repeated.stderr
+    repeated_exposure = _run_setup_step(tmp_path, workspace, EXPOSE_STEP)
+    assert repeated_exposure.returncode == 0, repeated_exposure.stderr
     assert exclude.read_text().splitlines().count("/.agent-inventory.md") == 1
 
 
-def test_setup_steps_expose_inventory_when_script_is_present(tmp_path):
-    workspace = tmp_path / "workspace"
+@pytest.mark.parametrize("linked_worktree", [False, True])
+@pytest.mark.parametrize("has_ignore", [False, True])
+def test_setup_steps_expose_inventory_when_script_is_present(
+    tmp_path, linked_worktree, has_ignore
+):
+    workspace = _checkout(tmp_path, linked_worktree)
+    exclude = _exclude_file(workspace)
+    original = exclude.read_bytes()
+    if has_ignore:
+        (workspace / ".gitignore").write_text(".agent-inventory.md\n")
     script = workspace / "scripts" / "ci" / "agent_inventory.py"
     script.parent.mkdir(parents=True)
     script.write_text(
@@ -111,6 +129,8 @@ def test_setup_steps_expose_inventory_when_script_is_present(tmp_path):
         "(Path(os.environ['RUNNER_TEMP']) / 'agent-inventory.md').write_text("
         "'# Agent inventory\\nLive fixture result\\n')\n"
     )
+    _git(workspace, "add", "--all")
+    before = _git(workspace, "write-tree")
     result = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
     assert result.returncode == 0, result.stderr
     assert "::warning::" not in result.stdout
@@ -119,6 +139,47 @@ def test_setup_steps_expose_inventory_when_script_is_present(tmp_path):
     assert (workspace / ".agent-inventory.md").read_text() == (
         "# Agent inventory\nLive fixture result\n"
     )
+    _git(workspace, "add", "--all")
+    assert _git(workspace, "write-tree") == before
+    if has_ignore:
+        assert exclude.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "conflict", ["tracked", "untracked", "symlink", "directory", "negated"]
+)
+def test_exposure_preserves_checkout_when_inventory_cannot_be_ignored(
+    tmp_path, conflict
+):
+    workspace = _checkout(tmp_path)
+    target = workspace / ".agent-inventory.md"
+    if conflict in ("tracked", "untracked"):
+        target.write_text("existing content\n")
+    elif conflict == "symlink":
+        other = workspace / "notes.md"
+        other.write_text("existing content\n")
+        target.symlink_to(other.name)
+        (workspace / ".gitignore").write_text(".agent-inventory.md\n")
+    elif conflict == "directory":
+        target.mkdir()
+    else:
+        (workspace / ".gitignore").write_text("!/.agent-inventory.md\n")
+    if conflict == "tracked":
+        _git(workspace, "add", ".agent-inventory.md")
+    before = _git(workspace, "status", "--porcelain")
+
+    result = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+    assert result.returncode == 0, result.stderr
+    exposed = _run_setup_step(tmp_path, workspace, EXPOSE_STEP)
+    assert exposed.returncode != 0
+    assert "::error::" in exposed.stdout
+    if conflict == "negated":
+        assert not target.exists()
+    elif conflict == "directory":
+        assert not list(target.iterdir())
+    else:
+        assert target.read_text() == "existing content\n"
+    assert _git(workspace, "status", "--porcelain") == before
 
 
 def test_setup_steps_still_fail_when_inventory_script_errors(tmp_path):
