@@ -2,11 +2,24 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createProCheckoutSession } from '@/lib/billing/stripe-checkout';
 import { verifyTurnstileToken } from '@/lib/billing/turnstile';
 import { kaizenObserve } from '@/lib/billing/kaizen-trace';
+import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
+import { z } from 'zod';
+
+const checkoutSchema = z.object({
+  annual: z.boolean().optional(),
+  turnstileToken: z.string().max(2048).optional(),
+});
 
 export async function POST(req: NextRequest) {
-  let body: { annual?: boolean; email?: string; turnstileToken?: string }; // email → Stripe customer_email only
+  const identity = await resolveTrustedBillingIdentity(req);
+  if (!identity) {
+    return NextResponse.json({ error: 'billing_identity_required', code: 'billing_identity_required' }, { status: 401 });
+  }
+  let body: z.infer<typeof checkoutSchema>;
   try {
-    body = await req.json();
+    const parsed = checkoutSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: 'invalid_input', code: 'invalid_input' }, { status: 400 });
+    body = parsed.data;
   } catch {
     return NextResponse.json({ error: 'invalid_json', code: 'invalid_json' }, { status: 400 });
   }
@@ -37,16 +50,13 @@ export async function POST(req: NextRequest) {
   try {
     const result = await createProCheckoutSession({
       annual: Boolean(body.annual),
-      customerEmail: body.email,
+      identity,
       flow: 'acquisition',
     });
     return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'checkout_failed';
-    // This route is on the unauthenticated public allowlist (PUBLIC_API_EXACT),
-    // so anything returned here is readable by any internet caller. Stripe SDK
-    // messages can contain price/account identifiers and partial API keys, so
-    // the raw text stays server-side only.
+    // Keep provider internals server-side even for authenticated callers.
     console.error('[billing] checkout failed:', message);
     kaizenObserve('billing', 'checkout_error', message, { fix: 'verify_stripe_env' });
     return NextResponse.json(

@@ -4,6 +4,7 @@ import { createUpstashRedisClient } from './upstash-client';
 
 export type CheckoutActivationLink = {
   sessionId: string;
+  accountId?: string;
   email: string;
   plan: EntitlementRecord['plan'];
   status: EntitlementRecord['status'];
@@ -37,6 +38,7 @@ function linkFromEntitlement(
 ): CheckoutActivationLink {
   return {
     sessionId: sessionId.trim(),
+    accountId: record.accountId,
     email: normalizeBillingEmail(record.email),
     plan: record.plan,
     status: record.status,

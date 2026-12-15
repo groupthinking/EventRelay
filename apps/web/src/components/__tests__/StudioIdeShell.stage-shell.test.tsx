@@ -1,80 +1,37 @@
 // @vitest-environment jsdom
-/**
- * Cut 1 exit checks: Hybrid D activity + stage + context; collapse; no persona grid.
- */
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 
-const ACTIVITY_MODES = ['video', 'agents', 'tools', 'files', 'canvas', 'code'] as const;
+beforeEach(() => vi.stubGlobal('React', React));
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+const props = { toolbar: <button>Analyze</button>, videoPane: <div data-testid="fixture-player">auJzb1D-fag</div>, chatPane: <p>Grounded chat</p>, outputPane: <p>Deliverables</p> };
 
-afterEach(() => {
-  cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
-describe('Cut 1 stage shell layout contract', () => {
-  it('exposes Video · Agents · Tools · Files · Canvas · Code activity modes only', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<div data-testid="fixture-player">player</div>}
-        chatPane={<p>chat</p>}
-        outputPane={<p>output</p>}
-      />,
-    );
-
-    const railButtons = screen
-      .getByTestId('studio-activity-rail')
-      .querySelectorAll('button[data-testid^="studio-activity-"]');
-    expect([...railButtons].map((button) => button.getAttribute('data-testid'))).toEqual(
-      ACTIVITY_MODES.map((mode) => `studio-activity-${mode}`),
-    );
+describe('Source-first creation workspace', () => {
+  it('exposes one coherent set of consumer-facing creation views', () => {
+    render(<StudioIdeShell {...props} launchPane={<p>Launch steps</p>} />);
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Agent', 'Transcript', 'Tasks', 'Code', 'Preview', 'Launch']);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('main').contains(screen.getByTestId('fixture-player'))).toBe(true);
     expect(screen.queryByText(/HIRE/i)).toBeNull();
-    expect(screen.queryByRole('button', { name: /hire/i })).toBeNull();
-    expect(screen.getByTestId('studio-activity-get-pro').getAttribute('href')).toBe('/pricing');
   });
-
-  it('keeps the stage mounted while context collapses and restores', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={<button type="button">Analyze</button>}
-        videoPane={<div data-testid="fixture-player">auJzb1D-fag</div>}
-        chatPane={<p>Agents stream</p>}
-        outputPane={<p>Pack tools</p>}
-      />,
-    );
-
-    expect(screen.getByTestId('fixture-player').textContent).toBe('auJzb1D-fag');
+  it('collapses the workspace without unmounting source evidence or drafts', () => {
+    render(<StudioIdeShell {...props} />);
     fireEvent.click(screen.getByTestId('studio-context-collapse'));
-    expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
-    expect(screen.getByTestId('fixture-player')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('studio-context-rail-collapsed'));
-    expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(false);
+    expect(screen.getByTestId('studio-ide-shell').dataset.contextCollapsed).toBe('true');
+    expect(screen.getByTestId('fixture-player').isConnected).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Show build workspace' }));
+    expect(screen.getByTestId('studio-ide-shell').dataset.contextCollapsed).toBeUndefined();
   });
-
-  it('maps Files / Canvas / Code activity onto the output context pane', () => {
-    vi.stubGlobal('React', React);
-    render(
-      <StudioIdeShell
-        toolbar={null}
-        videoPane={<p>stage</p>}
-        chatPane={<p>agents</p>}
-        outputPane={<p>deliverables</p>}
-      />,
-    );
-
-    for (const mode of ['files', 'canvas', 'code'] as const) {
+  it('switches each evidence view while preserving the source player', () => {
+    render(<StudioIdeShell {...props} />);
+    for (const mode of ['files', 'tools', 'canvas', 'code'] as const) {
       fireEvent.click(screen.getByTestId(`studio-activity-${mode}`));
       expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe(mode);
-      expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-      expect(screen.getByTestId('studio-ide-shell').dataset.contextMode).toBe('output');
-      expect(screen.getByTestId('studio-ide-output-pane').hasAttribute('hidden')).toBe(false);
-      expect(screen.getByTestId('studio-ide-chat-pane').hasAttribute('hidden')).toBe(true);
+      expect(screen.getByTestId('studio-ide-output-pane').hidden).toBe(false);
+      expect(screen.getByTestId('studio-ide-chat-pane').hidden).toBe(true);
+      expect(screen.getByTestId('fixture-player').isConnected).toBe(true);
     }
   });
 });

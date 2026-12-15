@@ -15,7 +15,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: navigation.push }),
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock('@/components/Nav', () => ({ default: () => null }));
+vi.mock('@/components/VideoAppShell', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('@/lib/use-youtube-player', () => ({
   useYouTubePlayer: () => ({
     containerRef: { current: null },
@@ -49,7 +49,7 @@ describe('OneLoopStudio Build-live retirement (shell collapse)', () => {
   it('renders StudioIdeShell without Build-live claim UI', () => {
     render(<OneLoopStudio />);
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
-    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
+    expect(screen.getByRole('tablist', { name: 'Build workspace views' })).toBeTruthy();
     expect(screen.getByTestId('studio-stage-plane')).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
     expect(screen.queryByTestId('studio-ide-preview-verify')).toBeNull();

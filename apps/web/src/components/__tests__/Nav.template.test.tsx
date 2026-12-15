@@ -29,6 +29,14 @@ beforeEach(() => {
 });
 
 describe('Nav template routing semantics', () => {
+  it('can omit only the onramp contrast control without removing theme switching', () => {
+    usePathnameMock.mockReturnValue('/');
+    render(<Nav showContrastToggle={false} />);
+    expect(screen.queryByRole('button', { name: 'High Contrast' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
   it('marks Pricing as current on desktop and in expanded mobile menu', () => {
     usePathnameMock.mockReturnValue('/pricing');
     render(<Nav />);
@@ -150,10 +158,11 @@ describe('Nav template routing semantics', () => {
     expect(css).toContain('.uvai-rail-shell[data-collapsed=\'true\'] .uvai-rail-cta');
   });
 
-  it('mounts the topbar on pricing and API docs and the rail on legal routes', () => {
+  it('mounts the shared video shell on pricing and API docs and the rail on legal routes', () => {
     for (const page of ['../../app/docs/api/page.tsx', '../../app/pricing/page.tsx']) {
       const src = readFileSync(join(here, page), 'utf8');
-      expect(src).toContain('<Nav />');
+      expect(src).toContain("from '@/components/VideoAppShell'");
+      expect(src).toContain('<VideoAppShell>');
     }
     for (const page of ['../../app/privacy/page.tsx', '../../app/terms/page.tsx']) {
       const src = readFileSync(join(here, page), 'utf8');

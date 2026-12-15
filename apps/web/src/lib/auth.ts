@@ -76,7 +76,11 @@ export const authOptions: NextAuthOptions = {
   // them whenever NEXTAUTH_URL is explicitly https (e.g. https previews).
   useSecureCookies: nextAuthUseSecureCookies(),
   callbacks: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== 'google' || !profile ||
+          !('email_verified' in profile) || profile.email_verified !== true) {
+        return false;
+      }
       // Enforce the domain allowlist for every provider, not just Google, so a
       // future provider (see comment above buildProviders) cannot bypass it.
       // emailAllowed() is a no-op when AUTH_ALLOWED_EMAIL_DOMAIN is unset.
@@ -89,7 +93,18 @@ export const authOptions: NextAuthOptions = {
       return true;
     },
 
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, profile }) {
+      // Only the OAuth callback can establish billing ownership; session updates cannot.
+      if (account) {
+        delete token.billingAccountId;
+        delete token.billingEmailVerified;
+        if (account.provider === 'google' && account.providerAccountId &&
+            profile && 'email_verified' in profile && profile.email_verified === true &&
+            profile.sub === account.providerAccountId && profile.email === user?.email) {
+          token.billingAccountId = `google:${account.providerAccountId}`;
+          token.billingEmailVerified = true;
+        }
+      }
       if (user) {
         token.email = user.email;
         token.name = user.name;

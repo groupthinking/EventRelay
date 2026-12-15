@@ -1,26 +1,32 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import HomePage from '@/app/page';
 
-const webSrc = join(dirname(fileURLToPath(import.meta.url)), '../..');
+vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('next-auth/react', () => ({ useSession: () => ({ data: null, status: 'unauthenticated' }) }));
 
-function readSource(relativePath: string) {
-  return readFileSync(join(webSrc, relativePath), 'utf8');
+beforeEach(() => vi.stubGlobal('React', React));
+afterEach(() => vi.unstubAllGlobals());
+
+function renderHome() {
+  return new DOMParser().parseFromString(renderToStaticMarkup(React.createElement(HomePage)), 'text/html');
 }
 
 describe('landing style safety', () => {
-  it('keeps one clear heading for the YouTube URL to Studio workflow', () => {
-    const source = readSource('app/page.tsx');
-    expect(source.match(/<h1\b/g)).toHaveLength(1);
-    expect(source).toContain('your next steps.');
+  it('keeps one clear heading and a YouTube URL to Studio workflow', () => {
+    const document = renderHome();
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+    expect(document.querySelector('h1')?.textContent).toBe('Your next big thing is in a video.');
+    expect(document.querySelector('label[for="home-youtube-url"]')?.textContent).toBe('YouTube URL');
+    expect(document.querySelector('a[href="/studio?sample=1"]')).not.toBeNull();
   });
 
-  it('promises review of proposed work instead of approval', () => {
-    const source = readSource('app/page.tsx');
-    expect(source).toContain(
-      'Tasks are proposals, not completed work.',
-    );
-    expect(source).not.toMatch(/\bapprov(?:e|al|ed|ing)\b/i);
+  it('promises review of proposed work instead of completed work', () => {
+    const document = renderHome();
+    expect(document.body.textContent).toContain('Tasks are proposals, not completed work.');
+    expect(document.body.textContent).toContain('Review the evidence.');
+    expect(document.body.textContent).toContain('Not a live extraction or a deployed app.');
   });
 });

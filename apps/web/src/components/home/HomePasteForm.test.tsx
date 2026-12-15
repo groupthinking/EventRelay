@@ -28,11 +28,20 @@ afterEach(() => {
 });
 
 describe('HomePasteForm', () => {
+  it('keeps the sample link inside the canonical Home URL bar', () => {
+    render(<HomePasteForm />);
+    const sample = screen.getByTestId('home-try-sample');
+    expect(sample.closest('.home-paste-input')).not.toBeNull();
+    expect(sample.getAttribute('href')).toBe('/studio?sample=1');
+    expect(screen.getByRole('button', { name: 'Start creating' }).closest('.home-paste-input')).not.toBeNull();
+    expect(screen.getAllByRole('link', { name: /Try a sample/ })).toHaveLength(1);
+  });
+
   it('offers one URL field and one task action, without nonfunctional focus modes', () => {
     render(<HomePasteForm />);
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.getAllByRole('button')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Get tasks' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start creating' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Focus' })).toBeNull();
   });
   it('identifies an invalid YouTube URL and announces the existing error', () => {

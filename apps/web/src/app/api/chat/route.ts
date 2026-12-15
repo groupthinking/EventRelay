@@ -13,6 +13,7 @@ import { hasAiGatewayKey } from '@/lib/vercel-ai-gateway';
 import {
   parseChatPackBinding,
   resolveChatPackGrounding,
+  resolveSampleChatGrounding,
 } from '@/lib/chat-pack-grounding';
 import { isVideoPackPlanRequest, resolveVideoPackPlanResponse } from '@/lib/video-pack-plan';
 import type { VideoPackV0Json } from '@/lib/video-pack';
@@ -62,13 +63,11 @@ async function generateGatewayChatAnswer(
   history: ChatHistoryMessage[],
   query: string,
 ): Promise<string> {
-  if (!hasAiGatewayKey()) {
-    throw new Error('gateway_not_configured');
-  }
   const { text } = await generateText({
     model: aiGateway(GATEWAY_CHAT_MODEL),
     ...(packSystemPrompt ? { instructions: packSystemPrompt } : {}),
     messages: buildConversationMessages(history, query),
+    abortSignal: AbortSignal.timeout(25_000),
   });
   return text;
 }
@@ -88,7 +87,8 @@ export async function POST(request: Request) {
     let groundedPack: VideoPackV0Json | undefined;
     const packBinding = parseChatPackBinding(body);
     if (
-      (typeof body.video_id === 'string' && body.video_id.trim())
+      body.sample === true
+      || (typeof body.video_id === 'string' && body.video_id.trim())
       || (typeof body.pack_id === 'string' && body.pack_id.trim())
     ) {
       if (!packBinding) {
@@ -101,7 +101,9 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const grounded = await resolveChatPackGrounding(packBinding);
+      const grounded = body.sample === true
+        ? resolveSampleChatGrounding(packBinding)
+        : await resolveChatPackGrounding(packBinding);
       if (!grounded.ok) {
         return NextResponse.json(
           { answer: grounded.answer, code: grounded.code },
@@ -208,19 +210,15 @@ export async function POST(request: Request) {
           provider: 'vercel-ai-gateway',
         });
       } catch (gatewayErr) {
-        const msg = gatewayErr instanceof Error ? gatewayErr.message : 'gateway_failed';
         console.error('Pack-grounded gateway chat error:', gatewayErr);
         return NextResponse.json(
           {
-            answer:
-              msg === 'gateway_not_configured'
-                ? 'Pack-grounded chat requires AI_GATEWAY_API_KEY to be configured.'
-                : 'The AI assistant is temporarily unavailable. Please try again.',
+            answer: 'The AI assistant is temporarily unavailable. Please try again.',
             routing,
             plan: routing.plan,
             provider: 'vercel-ai-gateway',
           },
-          { status: msg === 'gateway_not_configured' ? 503 : 502 },
+          { status: 502 },
         );
       }
     }

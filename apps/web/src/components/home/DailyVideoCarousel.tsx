@@ -1,134 +1,210 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import Image from 'next/image';
-import { ArrowLeft, ArrowRight, ExternalLink, Play } from 'lucide-react';
+import Link from 'next/link';
+import {
+  ArrowUpRight,
+  CheckCircle2,
+  Play,
+  RefreshCw,
+  SearchX,
+  X,
+} from 'lucide-react';
 import useSWR from 'swr';
 import type { HomeVideoFeed } from '@/lib/home-video-feed';
 
 async function fetchVideos(url: string): Promise<HomeVideoFeed> {
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new Error('Video feed unavailable');
   return response.json();
 }
 
-export default function DailyVideoCarousel() {
-  const { data, error, isLoading, mutate } = useSWR<HomeVideoFeed>('/api/home/videos', fetchVideos, {
-    refreshInterval: 24 * 60 * 60 * 1000,
-    dedupingInterval: 60_000,
-    errorRetryCount: 2,
-    errorRetryInterval: 60_000,
-  });
-  const track = useRef<HTMLDivElement>(null);
+export default function DailyVideoCarousel({ query = '' }: { query?: string }) {
+  const { data, error, isLoading, mutate } = useSWR<HomeVideoFeed>(
+    '/api/home/videos',
+    fetchVideos,
+    {
+      refreshInterval: 24 * 60 * 60 * 1000,
+      dedupingInterval: 60_000,
+      errorRetryCount: 2,
+      errorRetryInterval: 60_000,
+    },
+  );
+  const [topic, setTopic] = useState('All videos');
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const [firstVisible, setFirstVisible] = useState<number | null>(null);
-  const videos = data?.videos ?? [];
-
-  function scrollVideos(direction: -1 | 1) {
-    const element = track.current;
-    if (!element) return;
-    const end = element.scrollWidth - element.clientWidth;
-    const atEdge = direction === 1 ? element.scrollLeft >= end - 2 : element.scrollLeft <= 2;
-    element.scrollTo({
-      left: atEdge ? (direction === 1 ? 0 : end) : element.scrollLeft + direction * element.clientWidth,
-      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    });
-  }
-
+  const videos = (data?.videos ?? []).filter(
+    (video) =>
+      (topic === 'All videos' || video.topic === topic) &&
+      `${video.title} ${video.channel} ${video.topic}`
+        .toLowerCase()
+        .includes(query.toLowerCase().trim()),
+  );
   return (
     <section
-      className="live-video-feed"
+      className="video-library"
       aria-label="Latest videos in tech, business and AI"
-      aria-roledescription="carousel"
-      data-ready={isLoading ? 'false' : 'true'}
+      data-ready={!isLoading}
     >
-      <div className="live-video-heading">
-        <div className="live-video-heading-copy">
-          <h2>Tech. Business. AI.</h2>
-          <span>{data?.delayed ? 'Feed refresh delayed' : 'New picks every 24h'}</span>
+      <div className="video-library-heading">
+        <div>
+          <h2>Find your next inspiration</h2>
+          <p>Fresh perspectives. Real sources. Your next starting point.</p>
         </div>
-        {videos.length > 1 && (
-          <div className="live-video-controls">
-            <button type="button" onClick={() => scrollVideos(-1)} aria-label="Previous videos" aria-controls="home-video-track">
-              <ArrowLeft size={16} aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => scrollVideos(1)} aria-label="Next videos" aria-controls="home-video-track">
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
-          </div>
+        <span className="video-feed-refresh">
+          <RefreshCw size={14} aria-hidden="true" />
+          {data?.delayed ? 'Refresh delayed' : 'Updated daily'}
+        </span>
+      </div>
+      <div
+        className="video-filter-row"
+        role="group"
+        aria-label="Filter videos by topic"
+      >
+        {['All videos', 'AI', 'Tech', 'Business'].map((filter) => (
+          <button
+            key={filter}
+            type="button"
+            aria-pressed={topic === filter}
+            onClick={() => setTopic(filter)}
+          >
+            {filter === 'AI'
+              ? 'Artificial intelligence'
+              : filter === 'Tech'
+                ? 'Technology'
+                : filter}
+          </button>
+        ))}
+        {query && (
+          <span className="video-search-count" role="status">
+            {videos.length} results for “{query}”
+          </span>
         )}
       </div>
-      {videos.length ? (
-        <>
-          <div
-            id="home-video-track"
-            className="live-video-track"
-            ref={track}
-            tabIndex={0}
-            role="group"
-            aria-label="Scroll through the latest videos"
-            onScroll={() => {
-              const element = track.current;
-              if (!element) return;
-              const left = element.getBoundingClientRect().left;
-              const index = Array.from(element.children).findIndex((child) => child.getBoundingClientRect().right > left + 16);
-              setFirstVisible(Math.max(0, index));
-            }}
-          >
-            {videos.map((video, index) => (
-              <article
-                key={video.id}
-                className="live-video-card"
-                role="group"
-                aria-roledescription="slide"
-                aria-label={`${index + 1} of ${videos.length}: ${video.title}`}
-              >
-                <div className="live-video-media">
-                  {playingId === video.id ? (
+      {videos.length > 0 ? (
+        <div className="video-card-grid">
+          {videos.map((video) => (
+            <article className="video-feed-card" key={video.id}>
+              <div className="video-card-media">
+                {playingId === video.id ? (
+                  <>
                     <iframe
                       src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&rel=0`}
                       title={video.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allow="autoplay; encrypted-media; picture-in-picture"
                       referrerPolicy="strict-origin-when-cross-origin"
                       allowFullScreen
                     />
-                  ) : (
-                    <button type="button" className="live-video-play" onClick={() => setPlayingId(video.id)} aria-label={`Play ${video.title}`}>
-                      <Image src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`} alt="" width={480} height={270} unoptimized />
-                      <span className="live-video-play-icon"><Play size={20} fill="currentColor" aria-hidden="true" /></span>
+                    <button
+                      type="button"
+                      className="video-stop-playback"
+                      aria-label="Close video player"
+                      onClick={() => setPlayingId(null)}
+                    >
+                      <X size={16} />
                     </button>
-                  )}
-                </div>
-                <div className="live-video-details">
-                  <div className="live-video-meta">
-                    <span>{video.topic}</span>
-                    <time dateTime={video.publishedAt}>
-                      {new Date(video.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}
-                    </time>
-                  </div>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Play ${video.title}`}
+                    onClick={() => setPlayingId(video.id)}
+                  >
+                    <Image
+                      src={`https://i.ytimg.com/vi/${video.id}/hqdefault.jpg`}
+                      alt=""
+                      width={480}
+                      height={270}
+                      unoptimized
+                    />
+                    <span className="video-card-play">
+                      <Play size={23} fill="currentColor" aria-hidden="true" />
+                    </span>
+                    <span className="video-card-topic">{video.topic}</span>
+                  </button>
+                )}
+              </div>
+              <div className="video-card-information">
+                <span className="video-channel-avatar" aria-hidden="true">
+                  {video.channel === 'The Verge'
+                    ? 'V'
+                    : video.channel === 'CNBC'
+                      ? 'C'
+                      : '2P'}
+                </span>
+                <div>
                   <h3>
-                    <a href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noopener noreferrer" aria-label={`${video.title} (opens on YouTube)`}>
+                    <Link
+                      href={`/studio?video=${encodeURIComponent(`https://www.youtube.com/watch?v=${video.id}`)}`}
+                    >
                       {video.title}
-                    </a>
+                    </Link>
                   </h3>
-                  <div className="live-video-source">
-                    <span>{video.channel}</span>
-                    <a href={`https://www.youtube.com/watch?v=${video.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Watch ${video.title} on YouTube (opens in a new tab)`}>
-                      <ExternalLink size={16} aria-hidden="true" />
-                    </a>
-                  </div>
+                  <p>
+                    {video.channel}
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                  </p>
+                  <time dateTime={video.publishedAt}>
+                    {new Date(video.publishedAt).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      timeZone: 'UTC',
+                    })}
+                  </time>
                 </div>
-              </article>
-            ))}
-          </div>
-          <p className="sr-only" role="status">{firstVisible !== null ? `Video ${firstVisible + 1} of ${videos.length}` : ''}</p>
-          {(data?.partial || error) && <p className="live-video-notice" role="status">Some sources are temporarily unavailable. Showing available recent videos.</p>}
-        </>
-      ) : (
-        <div className="live-video-empty" role="status">
-          <p>{isLoading ? 'Finding the latest videos…' : error ? 'The video feed is temporarily unavailable.' : 'No new videos from these channels this week. Check back soon.'}</p>
-          {!isLoading && <button type="button" onClick={() => void mutate()}>Try again</button>}
+              </div>
+              <Link
+                className="video-card-build"
+                href={`/studio?video=${encodeURIComponent(`https://www.youtube.com/watch?v=${video.id}`)}`}
+              >
+                Create from this video{' '}
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
+            </article>
+          ))}
         </div>
+      ) : (
+        <div className="video-feed-empty" role="status">
+          {isLoading ? (
+            <RefreshCw
+              size={24}
+              className="video-loading-icon"
+              aria-hidden="true"
+            />
+          ) : (
+            <SearchX size={28} aria-hidden="true" />
+          )}
+          <h3>
+            {isLoading
+              ? 'Finding fresh inspiration…'
+              : query || topic !== 'All videos'
+                ? 'No matching videos'
+                : 'Fresh picks are taking a moment'}
+          </h3>
+          <p>
+            {query || topic !== 'All videos'
+              ? 'Try a different search or topic.'
+              : 'You can still paste any YouTube link above or explore the cached sample below.'}
+          </p>
+          {!isLoading && (
+            <button
+              type="button"
+              className="uvai-btn uvai-btn-secondary"
+              onClick={() => {
+                setTopic('All videos');
+                void mutate();
+              }}
+            >
+              {query ? 'Refresh feed' : 'Try again'}
+            </button>
+          )}
+        </div>
+      )}
+      {(data?.partial || error) && (
+        <p className="video-feed-notice" role="status">
+          Some video sources are unavailable. Showing only the sources we could
+          retrieve.
+        </p>
       )}
     </section>
   );

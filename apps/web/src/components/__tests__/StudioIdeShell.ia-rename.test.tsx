@@ -85,7 +85,7 @@ describe('Studio IA — activity rail only (shell collapse)', () => {
     vi.stubGlobal('React', React);
     render(<RailOnlyHarness />);
 
-    for (const mode of ['agents', 'tools', 'files', 'canvas', 'code', 'video'] as const) {
+    for (const mode of ['agents', 'tools', 'files', 'canvas', 'code'] as const) {
       fireEvent.click(screen.getByTestId(`studio-activity-${mode}`));
       expect(screen.getByTestId('fixture-player').textContent).toBe('auJzb1D-fag');
     }
@@ -95,9 +95,9 @@ describe('Studio IA — activity rail only (shell collapse)', () => {
     vi.stubGlobal('React', React);
     render(<RailOnlyHarness />);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
-    expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
-    expect(screen.getByTestId('studio-mobile-activity')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Tasks' }));
+    expect(screen.getByTestId('studio-ide-output-pane').hidden).toBe(false);
+    expect(screen.getByRole('tablist', { name: 'Build workspace views' })).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();
 
     const cases: Array<{
@@ -111,18 +111,18 @@ describe('Studio IA — activity rail only (shell collapse)', () => {
     ];
 
     for (const { mode, section } of cases) {
-      fireEvent.click(screen.getByTestId(`studio-mobile-activity-${mode}`));
+      fireEvent.click(screen.getByTestId(`studio-activity-${mode}`));
       expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe(mode);
-      expect(screen.getByTestId('studio-ide-shell').dataset.mobilePane).toBe('output');
+      expect(screen.getByTestId('studio-ide-output-pane').hidden).toBe(false);
       expect(screen.getByTestId(`studio-ide-output-${section}`)).toBeTruthy();
-      expect(screen.getByTestId('studio-mobile-activity-' + mode).getAttribute('aria-pressed')).toBe(
+      expect(screen.getByTestId('studio-activity-' + mode).getAttribute('aria-selected')).toBe(
         'true',
       );
     }
 
-    // Re-tapping Deliverables preserves the current output-bound mode (not forced Tools).
-    fireEvent.click(screen.getByTestId('studio-mobile-activity-code'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Deliverables' }));
+    // Re-tapping Code preserves the current output-bound mode.
+    fireEvent.click(screen.getByTestId('studio-activity-code'));
+    fireEvent.click(screen.getByRole('tab', { name: 'Code' }));
     expect(screen.getByTestId('studio-ide-shell').dataset.activity).toBe('code');
     expect(screen.getByTestId('studio-ide-output-code')).toBeTruthy();
   });

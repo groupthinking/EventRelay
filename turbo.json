@@ -35,7 +35,10 @@
         "UPSTASH_REDIS_REST_TOKEN",
         "V0_SANDBOX_URL",
         "V0_RUNTIME_URL",
-        "V0_BUILD_URL"
+        "V0_BUILD_URL",
+        "NODE_EXTRA_CA_CERTS",
+        "NODE_USE_SYSTEM_CA",
+        "SSL_CERT_FILE"
       ]
     }
   }

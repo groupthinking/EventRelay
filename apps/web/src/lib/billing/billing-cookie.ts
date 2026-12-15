@@ -3,19 +3,10 @@ import 'server-only';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /**
- * HMAC-signed billing identity cookie.
- *
- * SECURITY: The billing entitlement cookie (`er_billing_email`) is a trusted
- * identity used to grant Pro features and expose a customer's Stripe IDs. It was
- * previously stored as a plaintext email. `httpOnly` prevents JavaScript from
- * *reading* it, but does nothing to stop a client from *forging* it — anyone
- * could send `Cookie: er_billing_email=victim@example.com` to impersonate a
- * paying user (free Pro access + Stripe ID disclosure).
- *
- * The value is now `base64url(email).base64url(HMAC-SHA256(payload, secret))`.
- * Verification recomputes the HMAC with a constant-time comparison, so a cookie
- * is only trusted if it was minted server-side. Legacy unsigned cookies fail
- * verification and are treated as anonymous (users simply re-activate).
+ * Legacy cookie codec, retained only for compatibility/security test fixtures.
+ * A valid signature proves issuance, NOT mailbox ownership: checkout contact
+ * emails were unverified. No production authorization path may trust or mint
+ * these cookies; billing-context requires verified OAuth account claims.
  */
 
 /**

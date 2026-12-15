@@ -1,19 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createProCheckoutSession } from '@/lib/billing/stripe-checkout';
-import { resolveTrustedBillingEmail } from '@/lib/billing/billing-context';
+import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
+import { z } from 'zod';
+
+const renewalSchema = z.object({ annual: z.boolean().optional() });
 import { getEntitlement } from '@/lib/billing/entitlement-store';
 import { kaizenObserve } from '@/lib/billing/kaizen-trace';
 
 export async function POST(req: NextRequest) {
-  let body: { annual?: boolean };
+  let body: z.infer<typeof renewalSchema>;
   try {
-    body = await req.json();
+    const parsed = renewalSchema.safeParse(await req.json());
+    if (!parsed.success) return NextResponse.json({ error: 'invalid_input', code: 'invalid_input' }, { status: 400 });
+    body = parsed.data;
   } catch {
     return NextResponse.json({ error: 'invalid_json', code: 'invalid_json' }, { status: 400 });
   }
 
-  const email = await resolveTrustedBillingEmail(req);
-  if (!email) {
+  const identity = await resolveTrustedBillingIdentity(req);
+  if (!identity) {
     kaizenObserve('billing', 'renewal_rejected', 'Anonymous renewal attempt blocked', {
       decision: 'unauthenticated_renewal',
     });
@@ -23,8 +28,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const { email } = identity;
   const entitlement = await getEntitlement(email);
-  const customerId = entitlement?.stripeCustomerId;
+  const customerId = entitlement?.accountId === identity.accountId
+    ? entitlement.stripeCustomerId : undefined;
 
   kaizenObserve('billing', 'renewal_start', 'Returning user renewal checkout requested', {
     decision: `annual=${Boolean(body.annual)} email=${email} customerId=${customerId ? 'stored' : 'none'}`,
@@ -33,7 +40,7 @@ export async function POST(req: NextRequest) {
   try {
     const result = await createProCheckoutSession({
       annual: Boolean(body.annual),
-      customerEmail: email,
+      identity,
       customerId,
       flow: 'renewal',
     });
@@ -45,8 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'renewal_failed';
-    // Unauthenticated public route (PUBLIC_API_EXACT) — keep Stripe SDK text,
-    // which can echo account identifiers and partial API keys, server-side.
+    // Keep Stripe account identifiers and partial API keys server-side.
     console.error('[billing] renewal failed:', message);
     kaizenObserve('billing', 'renewal_error', message, { fix: 'verify_stripe_env' });
     return NextResponse.json(
