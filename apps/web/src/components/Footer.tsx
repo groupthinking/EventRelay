@@ -6,6 +6,8 @@ const PRODUCT_LINKS = [
   { label: 'Studio', href: '/studio' },
   { label: 'Pricing', href: '/pricing' },
   { label: 'API Docs', href: '/docs/api' },
+  { label: 'YouTube to agent tasks', href: '/youtube-to-agent-tasks' },
+  { label: 'UVAI vs YouExtractor', href: '/compare/youextractor' },
 ];
 
 const USE_CASES = ['Meeting Notes', 'Conference Talks', 'Tutorials', 'Product Demos', 'Podcasts'];

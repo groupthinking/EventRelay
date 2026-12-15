@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import HomePasteForm from '@/components/home/HomePasteForm';
+import ProductJsonLd from '@/components/ProductJsonLd';
 import DailyVideoCarousel from '@/components/home/DailyVideoCarousel';
 import '@/styles/home-simple.css';
 
@@ -17,6 +18,7 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
+      <ProductJsonLd />
       <Nav showContrastToggle={false} />
       <main className="home-simple">
         <section className="home-simple-hero" aria-labelledby="home-heading">
