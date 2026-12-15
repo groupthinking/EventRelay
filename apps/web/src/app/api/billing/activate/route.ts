@@ -1,125 +1,58 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getCheckoutSession } from '@/lib/billing/stripe-checkout';
-import {
-  CHECKOUT_ACTIVATION_TTL_SECONDS,
-  getCheckoutActivation,
-} from '@/lib/billing/checkout-session-store';
+import { CHECKOUT_ACTIVATION_TTL_SECONDS } from '@/lib/billing/checkout-session-store';
 import { activateFromCheckoutSession } from '@/lib/billing/subscription-events';
-import type { EntitlementRecord } from '@/lib/billing/entitlement-store';
-import { getEntitlement } from '@/lib/billing/entitlement-store';
-import { BILLING_EMAIL_COOKIE } from '@/lib/billing/billing-context';
-import { signBillingEmail } from '@/lib/billing/billing-cookie';
+import { BILLING_EMAIL_COOKIE, resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
+import { checkoutOwner } from '@/lib/billing/account-binding';
 import { kaizenObserve } from '@/lib/billing/kaizen-trace';
 
-function entitlementFromLink(link: NonNullable<Awaited<ReturnType<typeof getCheckoutActivation>>>): EntitlementRecord {
-  return {
-    email: link.email,
-    plan: link.plan,
-    status: link.status,
-    stripeCustomerId: link.stripeCustomerId,
-    stripeSubscriptionId: link.stripeSubscriptionId,
-    leadModel: link.leadModel,
-    updatedAt: link.fulfilledAt,
-  };
-}
+const activationSchema = z.object({ sessionId: z.string().trim().min(1).max(255).regex(/^cs_[A-Za-z0-9_]+$/) });
 
 export async function POST(req: NextRequest) {
-  let body: { sessionId?: string };
+  const identity = await resolveTrustedBillingIdentity(req);
+  if (!identity) {
+    return NextResponse.json({ error: 'billing_identity_required', code: 'billing_identity_required' }, { status: 401 });
+  }
+  let sessionId: string;
   try {
-    body = await req.json();
+    const parsed = activationSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'session_id_required', code: 'session_id_required' }, { status: 400 });
+    }
+    sessionId = parsed.data.sessionId;
   } catch {
     return NextResponse.json({ error: 'invalid_json', code: 'invalid_json' }, { status: 400 });
   }
 
-  if (!body.sessionId?.trim()) {
-    return NextResponse.json(
-      { error: 'session_id_required', code: 'session_id_required' },
-      { status: 400 },
-    );
-  }
-
-  const sessionId = body.sessionId.trim();
-
   try {
-    let entitlement: EntitlementRecord | null = null;
-    const linked = await getCheckoutActivation(sessionId);
-
-    if (linked?.plan === 'pro' && (linked.status === 'active' || linked.status === 'trialing')) {
-      const current = await getEntitlement(linked.email);
-      if (current && current.plan !== 'pro') {
-        entitlement = current;
-      } else {
-        entitlement = current ?? entitlementFromLink(linked);
-        kaizenObserve('billing', 'activate_session_link', `Activated via checkout link ${sessionId}`, {
-          decision: `email=${linked.email}`,
-        });
-      }
-    } else {
-      const session = await getCheckoutSession(sessionId);
-      const isStaleSession =
-        typeof session.created === 'number' &&
-        Date.now() - session.created * 1000 > CHECKOUT_ACTIVATION_TTL_SECONDS * 1000;
-
-      if (isStaleSession) {
-        kaizenObserve('billing', 'activate_session_expired', `Rejected stale checkout session ${sessionId}`, {
-          decision: 'expired_checkout_session',
-        });
-        entitlement = null;
-      } else {
-        entitlement = await activateFromCheckoutSession(session);
-      }
+    // Legacy cached activation links are not identity or payment evidence.
+    const session = await getCheckoutSession(sessionId);
+    const owner = checkoutOwner(session);
+    if (!owner || owner.accountId !== identity.accountId || owner.email !== identity.email) {
+      return NextResponse.json({ error: 'checkout_owner_mismatch', code: 'checkout_owner_mismatch' }, { status: 403 });
+    }
+    const age = Date.now() - session.created * 1000;
+    const entitlement = Number.isFinite(age) && age >= 0 && age <= CHECKOUT_ACTIVATION_TTL_SECONDS * 1000
+      ? await activateFromCheckoutSession(session) : null;
+    if (!entitlement || entitlement.accountId !== identity.accountId ||
+        entitlement.plan !== 'pro' || !['active', 'trialing'].includes(entitlement.status)) {
+      return NextResponse.json({ error: 'not_eligible', code: 'not_eligible', sessionId }, { status: 402 });
     }
 
-    if (!entitlement || entitlement.plan !== 'pro') {
-      return NextResponse.json(
-        { error: 'not_eligible', code: 'not_eligible', sessionId },
-        { status: 402 },
-      );
-    }
-
-    kaizenObserve('billing', 'activate_api', `Client activated ${entitlement.email}`);
-
-    const res = NextResponse.json({
+    const response = NextResponse.json({
       plan: entitlement.plan,
       status: entitlement.status,
       email: entitlement.email,
-      features: {
-        unlimitedChat: true,
-        agentDispatch: true,
-        apiAccess: true,
-        leadModel: entitlement.leadModel,
-      },
+      features: { unlimitedChat: true, agentDispatch: true, apiAccess: true, leadModel: entitlement.leadModel },
     });
-    // Set an HMAC-signed identity cookie so it cannot be forged client-side.
-    // If no signing secret is configured we intentionally do NOT set a cookie
-    // rather than fall back to a forgeable plaintext value.
-    const signedEmail = signBillingEmail(entitlement.email);
-    if (signedEmail) {
-      res.cookies.set(BILLING_EMAIL_COOKIE, signedEmail, {
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 365,
-        secure: process.env.NODE_ENV === 'production',
-      });
-    } else {
-      kaizenObserve(
-        'billing',
-        'activate_cookie_skipped',
-        'No billing cookie secret configured; identity cookie not set',
-        { fix: 'set_BILLING_COOKIE_SECRET_or_STRIPE_WEBHOOK_SECRET' },
-      );
-    }
-    return res;
+    response.cookies.delete(BILLING_EMAIL_COOKIE);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'activation_failed';
-    // Unauthenticated public route (PUBLIC_API_EXACT) — keep Stripe SDK text,
-    // which can echo account identifiers and partial API keys, server-side.
     console.error('[billing] activation failed:', message);
     kaizenObserve('billing', 'activate_error', message, { fix: 'inspect_stripe_checkout_session' });
-    return NextResponse.json(
-      { error: 'activation_failed', code: 'activation_failed' },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: 'activation_failed', code: 'activation_failed' }, { status: 500 });
   }
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { clsx } from 'clsx';
+import { useRouter } from 'next/navigation';
 
 type BillingStatus = {
   plan: string;
@@ -16,6 +17,7 @@ type ProRenewPanelProps = {
 };
 
 export default function ProRenewPanel({ annual, className }: ProRenewPanelProps) {
+  const router = useRouter();
   const [status, setStatus] = useState<BillingStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,10 @@ export default function ProRenewPanel({ annual, className }: ProRenewPanelProps)
         signal: AbortSignal.timeout(30_000),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        router.push('/login?callbackUrl=%2Fpricing');
+        return;
+      }
       if (!res.ok) throw new Error(data.error ?? 'renewal_failed');
       if (data.url) {
         window.location.href = data.url;

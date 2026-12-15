@@ -64,7 +64,7 @@ describe('billing identity spoofing', () => {
     expect(body.routing?.runtime).toBe('standard');
   });
 
-  it('grants Pro only with a valid HMAC-signed billing cookie', async () => {
+  it('rejects even a valid legacy HMAC-signed billing cookie', async () => {
     await saveEntitlement({
       email: 'cookie-pro@example.com',
       plan: 'pro',
@@ -85,8 +85,8 @@ describe('billing identity spoofing', () => {
 
     const res = await chatPOST(req);
     const body = await res.json();
-    expect(body.plan).toBe('pro');
-    expect(body.routing?.runtime).toBe('grok-composer');
-    expect(body.provider).toBe('xai');
+    expect(body.plan).toBe('free');
+    expect(body.routing?.runtime).toBe('standard');
+    expect(body.provider).not.toBe('xai');
   });
 });

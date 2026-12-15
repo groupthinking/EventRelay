@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/studio',
 }));
 
-vi.mock('@/components/Nav', () => ({ default: () => null }));
+vi.mock('@/components/VideoAppShell', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 
 vi.mock('@/lib/use-youtube-player', () => ({
   useYouTubePlayer: () => ({
@@ -77,7 +77,7 @@ describe('Cut 6 dead-code triage', () => {
   it('keeps hybrid-D activity rail without a deliverable dual-nav tablist', () => {
     render(<OneLoopStudio />);
     // Hybrid-D always exposes VIDEO·AGENTS·TOOLS·FILES·CANVAS·CODE — not a gated tablist.
-    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
+    expect(screen.getByRole('tablist', { name: 'Build workspace views' })).toBeTruthy();
     expect(screen.getByTestId('studio-activity-tools')).toBeTruthy();
     expect(screen.getByTestId('studio-activity-code')).toBeTruthy();
     expect(screen.queryByTestId('studio-ide-output-tablist')).toBeNull();

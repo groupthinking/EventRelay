@@ -1,6 +1,17 @@
 @import "tailwindcss";
 @config "../../tailwind.config.js";
 
+@theme inline {
+  --color-background: var(--uvai-bg);
+  --color-foreground: var(--uvai-ink);
+  --color-primary: var(--uvai-accent);
+  --color-primary-foreground: var(--uvai-on-accent);
+  --color-muted: var(--uvai-surface-warm);
+  --color-muted-foreground: var(--uvai-ink-soft);
+  --color-border: var(--uvai-border);
+  --font-sans: var(--font-body);
+}
+
 :root {
   --uvai-bg: #020617;
   --uvai-surface: #0f172a;

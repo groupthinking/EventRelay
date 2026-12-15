@@ -1,71 +1,17 @@
 import { NextResponse } from 'next/server';
-import { BILLING_EMAIL_COOKIE, resolveTrustedBillingEmail } from './billing-context';
-import { signBillingEmail } from './billing-cookie';
-import { getCheckoutActivation } from './checkout-session-store';
-import type { EntitlementRecord } from './entitlement-store';
-import { getEntitlement, isProSubscriber } from './entitlement-store';
-import { kaizenObserve } from './kaizen-trace';
-import { createProCheckoutSession, getCheckoutSession } from './stripe-checkout';
+import { BILLING_EMAIL_COOKIE, resolveTrustedBillingIdentity } from './billing-context';
+import { getEntitlement } from './entitlement-store';
+import { getCheckoutSession } from './stripe-checkout';
 import { activateFromCheckoutSession } from './subscription-events';
+import { checkoutOwner } from './account-binding';
+import { CHECKOUT_ACTIVATION_TTL_SECONDS } from './checkout-session-store';
 
 type ProFeatureLabel = 'Workspace ZIP exports' | 'Refinery dataset access';
+type ProAccessGranted = { ok: true; signedBillingEmail?: never };
+type ProAccessBlocked = { ok: false; response: NextResponse };
 
-type ProAccessGranted = {
-  ok: true;
-  signedBillingEmail?: string;
-};
-
-type ProAccessBlocked = {
-  ok: false;
-  response: NextResponse;
-};
-
-function proRequirementVerb(featureLabel: ProFeatureLabel): 'require' | 'requires' {
-  return featureLabel === 'Workspace ZIP exports' ? 'require' : 'requires';
-}
-
-function entitlementFromActivationLink(
-  link: NonNullable<Awaited<ReturnType<typeof getCheckoutActivation>>>,
-): EntitlementRecord {
-  return {
-    email: link.email,
-    plan: link.plan,
-    status: link.status,
-    stripeCustomerId: link.stripeCustomerId,
-    stripeSubscriptionId: link.stripeSubscriptionId,
-    leadModel: link.leadModel,
-    updatedAt: link.fulfilledAt,
-  };
-}
-
-async function verifySessionEntitlement(
-  sessionId?: string | null,
-): Promise<EntitlementRecord | null> {
-  const trimmed = sessionId?.trim();
-  if (!trimmed) return null;
-
-  const linked = await getCheckoutActivation(trimmed);
-  if (linked?.plan === 'pro' && (linked.status === 'active' || linked.status === 'trialing')) {
-    return entitlementFromActivationLink(linked);
-  }
-
-  const session = await getCheckoutSession(trimmed);
-  return activateFromCheckoutSession(session);
-}
-
-export function applyVerifiedBillingCookie(
-  response: NextResponse,
-  signedBillingEmail?: string,
-): void {
-  if (!signedBillingEmail) return;
-
-  response.cookies.set(BILLING_EMAIL_COOKIE, signedBillingEmail, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge: 60 * 60 * 24 * 365,
-    secure: process.env.NODE_ENV === 'production',
-  });
+export function applyVerifiedBillingCookie(response: NextResponse, _signedBillingEmail?: string): void {
+  response.cookies.delete(BILLING_EMAIL_COOKIE);
 }
 
 export async function requireProFeatureAccess(
@@ -76,74 +22,36 @@ export async function requireProFeatureAccess(
     sessionId?: string | null;
   },
 ): Promise<ProAccessGranted | ProAccessBlocked> {
-  const billingEmail = await resolveTrustedBillingEmail(request);
-  if (await isProSubscriber(billingEmail)) {
-    return { ok: true };
+  const identity = await resolveTrustedBillingIdentity(request);
+  if (!identity) {
+    return { ok: false, response: NextResponse.json({
+      error: 'Sign in to verify your billing account.', code: 'billing_identity_required',
+      checkoutUrl: '/login?callbackUrl=%2Fpricing',
+    }, { status: 401 }) };
   }
+  const entitlement = await getEntitlement(identity.email);
+  if (entitlement?.accountId === identity.accountId && entitlement.plan === 'pro' &&
+      ['active', 'trialing'].includes(entitlement.status)) return { ok: true };
 
   try {
-    const verified = await verifySessionEntitlement(input.sessionId);
-    if (verified?.plan === 'pro' && (verified.status === 'active' || verified.status === 'trialing')) {
-      return {
-        ok: true,
-        signedBillingEmail: signBillingEmail(verified.email) ?? undefined,
-      };
+    if (input.sessionId && /^cs_[A-Za-z0-9_]{1,252}$/.test(input.sessionId)) {
+      const session = await getCheckoutSession(input.sessionId);
+      const owner = checkoutOwner(session);
+      const age = Date.now() - session.created * 1000;
+      if (owner?.accountId === identity.accountId && owner.email === identity.email &&
+          Number.isFinite(age) && age >= 0 && age <= CHECKOUT_ACTIVATION_TTL_SECONDS * 1000) {
+        const verified = await activateFromCheckoutSession(session);
+        if (verified?.accountId === identity.accountId && verified.plan === 'pro' &&
+            ['active', 'trialing'].includes(verified.status)) return { ok: true };
+      }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'verification_failed';
-    console.error(`[billing] ${input.featureKey} verification failed:`, message);
-    kaizenObserve('billing', `${input.featureKey}_verification_error`, message, {
-      fix: 'inspect_stripe_checkout_session',
-    });
+    console.error(`[billing] ${input.featureKey} verification failed:`, error instanceof Error ? error.message : 'unknown');
   }
-
-  try {
-    const entitlement = billingEmail ? await getEntitlement(billingEmail) : null;
-    const checkout = await createProCheckoutSession({
-      annual: false,
-      customerEmail: billingEmail ?? undefined,
-      customerId: entitlement?.stripeCustomerId,
-      flow: entitlement?.stripeCustomerId ? 'renewal' : 'acquisition',
-    });
-
-    kaizenObserve(
-      'billing',
-      `${input.featureKey}_blocked`,
-      `${input.featureLabel} ${proRequirementVerb(input.featureLabel)} Pro`,
-      {
-      decision: `email=${billingEmail ?? 'anonymous'}`,
-      fix: 'upgrade_to_pro',
-      },
-    );
-
-    return {
-      ok: false,
-      response: NextResponse.json(
-        {
-          error: `${input.featureLabel} ${proRequirementVerb(input.featureLabel)} Pro. Upgrade to continue.`,
-          code: 'payment_required',
-          upgradeRequired: true,
-          plan: 'free',
-          checkoutUrl: checkout.url,
-          sessionId: checkout.sessionId,
-          retryable: true,
-          verificationUrl: '/api/billing/activate',
-        },
-        { status: 402 },
-      ),
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'payment_gate_failed';
-    console.error(`[billing] ${input.featureKey} payment gate failed:`, message);
-    kaizenObserve('billing', `${input.featureKey}_error`, message, {
-      fix: 'verify_stripe_env',
-    });
-    return {
-      ok: false,
-      response: NextResponse.json(
-        { error: 'payment_gate_failed', code: 'payment_gate_failed' },
-        { status: 500 },
-      ),
-    };
-  }
+  // Acquisition stays on the canonical route so every checkout has identity + Turnstile checks.
+  return { ok: false, response: NextResponse.json({
+    error: `${input.featureLabel} requires Pro. Upgrade to continue.`,
+    code: 'payment_required', upgradeRequired: true, plan: 'free',
+    checkoutUrl: '/pricing', retryable: true, verificationUrl: '/api/billing/activate',
+  }, { status: 402 }) };
 }

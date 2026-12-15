@@ -4,6 +4,7 @@ import { SpeedInsights } from '@vercel/speed-insights/next';
 import localFont from 'next/font/local';
 import './globals.css';
 import '@/styles/openai-template.css';
+import '@/styles/video-workspace.css';
 import { StructuredData } from '@/components/StructuredData';
 import { AuthSessionProvider } from '@/components/AuthSessionProvider';
 
@@ -29,7 +30,7 @@ export const metadata: Metadata = {
     template: '%s | UVAI',
   },
   description:
-    'Paste a YouTube URL. Open the Studio workbench to start a hashed Video Pack run. Transcript quality varies by source.',
+    'Turn video transcripts and visual evidence into app blueprints, agent workflows, and launch plans. Review the source, create your workspace, and approve each next step.',
   keywords: ['video to software', 'AI video analysis', 'video to code', 'agentic video', 'code generation', 'video API', 'UVAI'],
   authors: [{ name: 'UVAI' }],
   creator: 'UVAI',
@@ -42,13 +43,13 @@ export const metadata: Metadata = {
     siteName: 'UVAI',
     title: 'UVAI — Video to Workflow',
     description:
-      'Paste a YouTube URL. Open the Studio workbench to start a hashed Video Pack run. Transcript quality varies by source.',
+      'Turn video transcripts and visual evidence into app blueprints, agent workflows, and launch plans. Review the source, create your workspace, and approve each next step.',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'UVAI — Video to Workflow',
     description:
-      'Paste a YouTube URL. Open the Studio workbench to start a hashed Video Pack run. Transcript quality varies by source.',
+      'Turn video transcripts and visual evidence into app blueprints, agent workflows, and launch plans. Review the source, create your workspace, and approve each next step.',
     creator: '@groupthinking',
   },
   robots: {
@@ -71,7 +72,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#020617',
+  themeColor: '#ffffff',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
@@ -85,7 +86,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="light" className="bg-background">
       <head>
         <link rel="preconnect" href="https://img.youtube.com" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://i.ytimg.com" crossOrigin="anonymous" />

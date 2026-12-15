@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET } from '@/app/api/billing/status/route';
-import { signBillingEmail } from '@/lib/billing/billing-cookie';
+import { billingIdentity, billingSessionCookie } from '@/test/billing-fixtures';
+vi.mock('@/lib/billing/upstash-client', () => ({ createUpstashRedisClient: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/billing/entitlement-file-store', () => ({ readEntitlementFromFile: vi.fn().mockResolvedValue(null), writeEntitlementToFile: vi.fn(), resetEntitlementFileStoreForTests: vi.fn() }));
 import {
   resetEntitlementStoreForTests,
   saveEntitlement,
@@ -9,24 +11,20 @@ import {
 
 const original = process.env.TEMP_PAYWALL_OFF;
 
-function statusReq(email?: string): NextRequest {
+async function statusReq(email?: string): Promise<NextRequest> {
   const headers = new Headers();
-  if (email) {
-    const signed = signBillingEmail(email);
-    headers.set(
-      'cookie',
-      `er_billing_email=${encodeURIComponent(signed as string)}`,
-    );
-  }
+  if (email) headers.set('cookie', await billingSessionCookie(email));
   return new NextRequest('http://localhost/api/billing/status', { headers });
 }
 
 beforeEach(() => {
+  vi.stubEnv('NEXTAUTH_SECRET', 'isolated-billing-status-test-secret');
   resetEntitlementStoreForTests();
   delete process.env.TEMP_PAYWALL_OFF;
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (original === undefined) {
     delete process.env.TEMP_PAYWALL_OFF;
   } else {
@@ -36,7 +34,7 @@ afterEach(() => {
 
 describe('GET /api/billing/status temporary paywall bypass', () => {
   it('reports plan pro and unlimited chat for a signed-in free session', async () => {
-    const res = await GET(statusReq('dogfood@example.com'));
+    const res = await GET(await statusReq('dogfood@example.com'));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -53,7 +51,7 @@ describe('GET /api/billing/status temporary paywall bypass', () => {
   });
 
   it('leaves anonymous sessions on the free plan', async () => {
-    const res = await GET(statusReq());
+    const res = await GET(await statusReq());
     const body = await res.json();
 
     expect(body.plan).toBe('free');
@@ -65,6 +63,7 @@ describe('GET /api/billing/status temporary paywall bypass', () => {
   it('keeps a real Pro entitlement and does not mark the bypass', async () => {
     await saveEntitlement({
       email: 'paying@example.com',
+      accountId: billingIdentity.accountId,
       plan: 'pro',
       status: 'active',
       stripeCustomerId: 'cus_real',
@@ -73,7 +72,7 @@ describe('GET /api/billing/status temporary paywall bypass', () => {
       updatedAt: new Date().toISOString(),
     });
 
-    const res = await GET(statusReq('paying@example.com'));
+    const res = await GET(await statusReq('paying@example.com'));
     const body = await res.json();
 
     expect(body.plan).toBe('pro');
@@ -84,7 +83,7 @@ describe('GET /api/billing/status temporary paywall bypass', () => {
 
   it('reports free again when TEMP_PAYWALL_OFF=0', async () => {
     process.env.TEMP_PAYWALL_OFF = '0';
-    const res = await GET(statusReq('dogfood@example.com'));
+    const res = await GET(await statusReq('dogfood@example.com'));
     const body = await res.json();
 
     expect(body.plan).toBe('free');

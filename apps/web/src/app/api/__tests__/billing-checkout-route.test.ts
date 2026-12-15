@@ -1,4 +1,12 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
+import { billingIdentity } from '@/test/billing-fixtures';
+
+vi.mock('@/lib/billing/billing-context', () => ({ resolveTrustedBillingIdentity: vi.fn() }));
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(resolveTrustedBillingIdentity).mockResolvedValue(billingIdentity);
+});
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/billing/checkout/route';
 import { getKaizenTraces, resetKaizenTracesForTests } from '@/lib/billing/kaizen-trace';
@@ -23,6 +31,20 @@ afterEach(() => {
 });
 
 describe('POST /api/billing/checkout', () => {
+  it('rejects unauthenticated identity before Turnstile or Stripe', async () => {
+    vi.mocked(resolveTrustedBillingIdentity).mockResolvedValue(null);
+    const res = await POST(new NextRequest('http://localhost/api/billing/checkout', {
+      method: 'POST', body: JSON.stringify({ email: 'victim@example.com', accountId: 'google:victim', turnstileToken: 'valid' }),
+    }));
+    expect(res.status).toBe(401);
+    expect(createProCheckoutSession).not.toHaveBeenCalled();
+    expect(verifyTurnstileToken).not.toHaveBeenCalled();
+  });
+  it.each([null, [], { annual: 'false' }, { turnstileToken: 42 }])('rejects malformed input %j', async (body) => {
+    const res = await POST(new NextRequest('http://localhost/api/billing/checkout', { method: 'POST', body: JSON.stringify(body) }));
+    expect(res.status).toBe(400);
+    expect(createProCheckoutSession).not.toHaveBeenCalled();
+  });
   it('returns 403 when Turnstile verification fails', async () => {
     vi.mocked(verifyTurnstileToken).mockResolvedValue({ ok: false, error: 'turnstile_verification_failed' });
     const req = new NextRequest('http://localhost/api/billing/checkout', {
@@ -84,7 +106,7 @@ describe('POST /api/billing/checkout', () => {
     expect(body.sessionId).toBe('cs_test_123');
     expect(createProCheckoutSession).toHaveBeenCalledWith({
       annual: true,
-      customerEmail: 'pro@example.com',
+      identity: billingIdentity,
       flow: 'acquisition',
     });
   });

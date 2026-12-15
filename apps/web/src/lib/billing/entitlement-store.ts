@@ -10,6 +10,8 @@ import { createUpstashRedisClient } from './upstash-client';
 export type PlanTier = 'free' | 'pro';
 
 export type EntitlementRecord = {
+  // Absent on legacy records, which must never authorize account access.
+  accountId?: string;
   email: string;
   plan: PlanTier;
   status: 'active' | 'trialing' | 'canceled' | 'past_due' | 'inactive';

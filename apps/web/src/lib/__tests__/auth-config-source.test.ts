@@ -46,7 +46,8 @@ describe('auth configuration source safety', () => {
     const source = readSource('app/page.tsx');
     expect(source).not.toContain("redirect('/dashboard')");
     expect(source).not.toContain('OneLoopStudio');
-    expect(source).toContain('HomePasteForm');
+    expect(source).toContain('VideoLibrary');
+    expect(readSource('components/home/VideoLibrary.tsx')).toContain('HomePasteForm');
   });
 
   it('folds the retired dashboard skin into the studio redirect', () => {

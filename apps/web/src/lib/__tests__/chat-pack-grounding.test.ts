@@ -3,6 +3,7 @@ import {
   buildVideoPackChatSystemPrompt,
   parseChatPackBinding,
   resolveChatPackGrounding,
+  resolveSampleChatGrounding,
 } from '@/lib/chat-pack-grounding';
 import { buildIdentityPack, identityHash } from '@/lib/video-pack';
 import { QJ_SOP_STEPS, QJ_TRANSCRIPT, QJ_VIDEO_ID } from '@/lib/__fixtures__/qj-z5ohr7sga-emit';
@@ -60,6 +61,23 @@ describe('chat-pack-grounding', () => {
       expect(result.code).toBe('pack_not_found');
       expect(result.status).toBe(404);
     }
+  });
+
+  it('grounds the explicit sample in bundled evidence without accessing live storage', () => {
+    const lookup = vi.spyOn(store, 'getPackRecordWithMeta');
+    const result = resolveSampleChatGrounding({ videoId: 'auJzb1D-fag', packId: 'vp:v0:auJzb1D-fag' });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.systemPrompt).toContain('bundled cached sample');
+      expect(result.systemPrompt).toContain('untrusted evidence');
+      expect(result.pack.transcript.segments.length).toBeGreaterThan(0);
+    }
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('rejects sample substitution for arbitrary or mismatched video IDs', () => {
+    expect(resolveSampleChatGrounding({ videoId: QJ_VIDEO_ID, packId: `vp:v0:${QJ_VIDEO_ID}` })).toMatchObject({ ok: false, status: 400 });
+    expect(resolveSampleChatGrounding({ videoId: 'auJzb1D-fag', packId: `vp:v0:${QJ_VIDEO_ID}` })).toMatchObject({ ok: false, status: 400 });
   });
 
   it('rejects identity-only packs', async () => {

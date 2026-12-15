@@ -20,19 +20,11 @@ const PUBLIC_API_EXACT = new Set([
   '/api/home/videos', // Read-only public channel feed for the homepage carousel.
   // Stripe webhook verifies signature itself — must not require a user session.
   '/api/billing/webhook',
-  // Free-tier status + acquisition checkout are pre-login surfaces.
-  // Checkout is additionally protected by Turnstile inside the route handler.
-  '/api/billing/status',
+  '/api/billing/status', // Anonymous callers receive free-tier status only.
+  // These handlers enforce verified, account-bound identity themselves, even
+  // when proxy authentication is disabled; checkout also verifies Turnstile.
   '/api/billing/checkout',
-  // Post-checkout activation: a brand-new payer has no NextAuth session yet.
-  // The route establishes identity from the Stripe checkout sessionId (verified
-  // against Stripe / the checkout store), so gating it behind a NextAuth token
-  // would 401 legitimate first-time activations. It cannot be forged without a
-  // real Stripe session id, so it is safe to keep session-optional here.
   '/api/billing/activate',
-  // Returning-user renewal: identity comes from the HMAC-signed billing cookie
-  // (or anonymous), not a NextAuth session; it only opens a Stripe checkout, so
-  // it is the same pre-payment surface class as /api/billing/checkout.
   '/api/billing/renew',
   // Home paste-URL pack emit + anonymous per-hash/per-video GET.
   // Exact paths so /api/video, /api/video/generate, and a packs listing stay gated.

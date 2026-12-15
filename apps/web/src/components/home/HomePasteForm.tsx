@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { ArrowRight, Link2 } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, Link2, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { submitHomePaste } from '@/lib/studio-handoff';
 
@@ -31,7 +32,7 @@ export default function HomePasteForm() {
       onSubmit={onSubmit}
       toolname="extract_youtube_video_pack"
       tooldescription="Open UVAI Studio and extract a structured Video Pack, transcript, chapters, and agent workflow from a YouTube URL"
-      className="home-paste-form"
+      className="home-paste-form video-paste-form"
     >
       <label htmlFor="home-youtube-url" className="uvai-label mb-2 block text-left">
         YouTube URL
@@ -42,7 +43,8 @@ export default function HomePasteForm() {
           id="home-youtube-url"
           name="youtubeUrl"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => { setValue(event.target.value); setError(''); }}
+          onKeyDown={(event) => { if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault(); }}
           placeholder="Paste a YouTube link"
           autoComplete="off"
           inputMode="url"
@@ -50,11 +52,21 @@ export default function HomePasteForm() {
           aria-describedby={helpId}
           className="uvai-input min-w-0 flex-1 font-mono text-sm"
         />
+        <Link
+          href="/studio?sample=1"
+          className="home-sample-link"
+          data-testid="home-try-sample"
+          title="Try a cached real pack — no sign-in"
+        >
+          <Sparkles size={16} aria-hidden="true" />
+          <span>Try a sample</span>
+          <span className="sr-only"> — cached real pack, no sign-in</span>
+        </Link>
         <button
           type="submit"
           className="uvai-btn uvai-btn-primary"
         >
-          <span>Get tasks</span>
+          <span>Start creating</span>
           <ArrowRight size={18} aria-hidden="true" />
         </button>
       </div>

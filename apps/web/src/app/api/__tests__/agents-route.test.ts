@@ -2,7 +2,9 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { GET as dispatchGET, POST as dispatchPOST } from '@/app/api/agents/dispatch/route';
 import { GET as statusGET } from '@/app/api/agents/status/route';
 import { saveEntitlement, resetEntitlementStoreForTests } from '@/lib/billing/entitlement-store';
-import { signBillingEmail } from '@/lib/billing/billing-cookie';
+import { billingIdentity, billingSessionCookie } from '@/test/billing-fixtures';
+vi.mock('@/lib/billing/upstash-client', () => ({ createUpstashRedisClient: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/billing/entitlement-file-store', () => ({ readEntitlementFromFile: vi.fn().mockResolvedValue(null), writeEntitlementToFile: vi.fn(), resetEntitlementFileStoreForTests: vi.fn() }));
 
 const ORIGINAL_BACKEND = process.env.BACKEND_URL;
 
@@ -19,22 +21,24 @@ function jsonResponse(data: unknown, ok = true, status = 200): Response {
   } as unknown as Response;
 }
 
-function dispatchReq(body: unknown, email = 'pro@example.com') {
+async function dispatchReq(body: unknown, email = 'pro@example.com') {
   return new Request('http://localhost/api/agents/dispatch', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      cookie: `er_billing_email=${encodeURIComponent(signBillingEmail(email) as string)}`,
+      cookie: await billingSessionCookie(email),
     },
     body: JSON.stringify(body),
   });
 }
 
 beforeEach(() => {
+  vi.stubEnv('NEXTAUTH_SECRET', 'isolated-agent-billing-test-secret');
   resetEntitlementStoreForTests();
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   process.env.BACKEND_URL = ORIGINAL_BACKEND ?? '';
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -57,7 +61,7 @@ describe('GET /api/agents/dispatch (availability probe)', () => {
 describe('POST /api/agents/dispatch', () => {
   it('returns 402 when user is not Pro', async () => {
     setBackend('http://backend');
-    const res = await dispatchPOST(dispatchReq({ events: [] }, 'free@example.com'));
+    const res = await dispatchPOST(await dispatchReq({ events: [] }, 'free@example.com'));
     expect(res.status).toBe(402);
     const body = await res.json();
     expect(body.upgradeRequired).toBe(true);
@@ -66,19 +70,21 @@ describe('POST /api/agents/dispatch', () => {
   it('returns 503 when the backend is not configured', async () => {
     setBackend('');
     await saveEntitlement({
+      accountId: billingIdentity.accountId,
       email: 'pro@example.com',
       plan: 'pro',
       status: 'active',
       leadModel: 'grok-4-1-fast',
       updatedAt: new Date().toISOString(),
     });
-    const res = await dispatchPOST(dispatchReq({ events: [] }));
+    const res = await dispatchPOST(await dispatchReq({ events: [] }));
     expect(res.status).toBe(503);
   });
 
   it('proxies executions from the backend on success', async () => {
     setBackend('http://backend');
     await saveEntitlement({
+      accountId: billingIdentity.accountId,
       email: 'pro@example.com',
       plan: 'pro',
       status: 'active',
@@ -93,7 +99,7 @@ describe('POST /api/agents/dispatch', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const res = await dispatchPOST(dispatchReq({ events: [{ id: 'e1', title: 'x' }] }));
+    const res = await dispatchPOST(await dispatchReq({ events: [{ id: 'e1', title: 'x' }] }));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -107,6 +113,7 @@ describe('POST /api/agents/dispatch', () => {
   it('returns 502 when the backend errors', async () => {
     setBackend('http://backend');
     await saveEntitlement({
+      accountId: billingIdentity.accountId,
       email: 'pro@example.com',
       plan: 'pro',
       status: 'active',
@@ -114,7 +121,7 @@ describe('POST /api/agents/dispatch', () => {
       updatedAt: new Date().toISOString(),
     });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse('boom', false, 500)));
-    const res = await dispatchPOST(dispatchReq({ events: [] }));
+    const res = await dispatchPOST(await dispatchReq({ events: [] }));
     const body = await res.json();
     expect(res.status).toBe(502);
     expect(body).toEqual({ error: 'Failed to dispatch agents' });

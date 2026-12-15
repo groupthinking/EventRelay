@@ -109,6 +109,50 @@ describe('POST /api/chat pack grounding (#2122)', () => {
     expect(generateText).not.toHaveBeenCalled();
   });
 
+  it('allows explicitly requested cached sample chat without live-store lookup', async () => {
+    const lookup = vi.spyOn(store, 'getPackRecordWithMeta');
+    const response = await POST(new Request('http://localhost/api/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'Summarize the visual evidence', video_id: 'auJzb1D-fag', pack_id: 'vp:v0:auJzb1D-fag', sample: true }),
+    }));
+    expect(response.status).toBe(200);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(generateText).toHaveBeenCalledWith(expect.objectContaining({ instructions: expect.stringContaining('bundled cached sample') }));
+  });
+
+  it('lets the SDK resolve managed authentication without an explicit API key', async () => {
+    delete process.env.AI_GATEWAY_API_KEY;
+    const response = await POST(new Request('http://localhost/api/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'Summarize the source', video_id: 'auJzb1D-fag', sample: true }),
+    }));
+    expect(response.status).toBe(200);
+    expect(generateText).toHaveBeenCalledWith(expect.objectContaining({ abortSignal: expect.any(AbortSignal) }));
+  });
+
+  it('does not fabricate a reply or expose credentials when Gateway fails', async () => {
+    generateText.mockRejectedValueOnce(new Error('provider credential detail'));
+    const response = await POST(new Request('http://localhost/api/chat', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'Summarize the source', video_id: 'auJzb1D-fag', sample: true }),
+    }));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ answer: 'The AI assistant is temporarily unavailable. Please try again.' });
+  });
+
+  it('rejects sample requests for other IDs, missing bindings, and quota exhaustion', async () => {
+    for (const identity of [{ video_id: QJ_VIDEO_ID }, {}]) {
+      const response = await POST(new Request('http://localhost/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'Hello', sample: true, ...identity }) }));
+      expect(response.status).toBe(400);
+    }
+    expect(generateText).not.toHaveBeenCalled();
+    for (let index = 0; index < 6; index++) {
+      const response = await POST(new Request('http://localhost/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'Hello', sample: true, video_id: 'auJzb1D-fag' }) }));
+      expect(response.status).toBe(index < 5 ? 200 : 402);
+    }
+    expect(generateText).toHaveBeenCalledTimes(5);
+  });
+
   it('fails closed on pack_id mismatch', async () => {
     const request = new Request('http://localhost/api/chat', {
       method: 'POST',

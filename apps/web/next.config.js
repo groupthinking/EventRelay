@@ -1,5 +1,8 @@
 const path = require('path');
 
+// v0 injects development variables at the monorepo root, outside Next's app cwd.
+require('./scripts/load-development-auth-env.cjs')(__dirname);
+
 let withSentryConfig = (config) => config;
 try {
   // @sentry/nextjs v11 moved withSentryConfig to the /config subpath

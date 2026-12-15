@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { saveEntitlement, resetEntitlementStoreForTests } from '@/lib/billing/entitlement-store';
-import { signBillingEmail } from '@/lib/billing/billing-cookie';
+import { billingIdentity, billingSessionCookie } from '@/test/billing-fixtures';
+vi.mock('@/lib/billing/upstash-client', () => ({ createUpstashRedisClient: vi.fn().mockResolvedValue(null) }));
+vi.mock('@/lib/billing/entitlement-file-store', () => ({ readEntitlementFromFile: vi.fn().mockResolvedValue(null), writeEntitlementToFile: vi.fn(), resetEntitlementFileStoreForTests: vi.fn() }));
 import { resetChatQuotaForTests } from '@/lib/billing/chat-quota';
 import { resetKaizenTracesForTests, getKaizenTraces } from '@/lib/billing/kaizen-trace';
 
@@ -61,12 +63,12 @@ function setGatewayEnv(configured: boolean) {
   }
 }
 
-function cookieReq(email: string, query: string) {
+async function cookieReq(email: string, query: string) {
   return new Request('http://localhost/api/chat', {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
-      cookie: `er_billing_email=${encodeURIComponent(signBillingEmail(email) as string)}`,
+      cookie: await billingSessionCookie(email),
     },
     body: JSON.stringify({ query }),
   });
@@ -75,6 +77,7 @@ function cookieReq(email: string, query: string) {
 const savedPaywallEnv: { value: string | undefined } = { value: undefined };
 
 beforeEach(() => {
+  vi.stubEnv('NEXTAUTH_SECRET', 'isolated-billing-test-secret');
   resetEntitlementStoreForTests();
   resetChatQuotaForTests();
   resetKaizenTracesForTests();
@@ -93,6 +96,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const key of GATEWAY_ENV_KEYS) {
     const original = savedGatewayEnv[key];
     if (original === undefined) {
@@ -113,7 +117,7 @@ describe('POST /api/chat billing gating', () => {
     const email = 'free@example.com';
 
     for (let i = 0; i < 5; i++) {
-      const res = await POST(cookieReq(email, `msg ${i}`));
+      const res = await POST(await cookieReq(email, `msg ${i}`));
       // Asserting the exact success status: `not.toBe(402)` was also satisfied
       // by a 503 "gateway not configured", which made this test vacuous.
       expect(res.status).toBe(200);
@@ -123,7 +127,7 @@ describe('POST /api/chat billing gating', () => {
     }
     expect(generateText).toHaveBeenCalledTimes(5);
 
-    const blocked = await POST(cookieReq(email, 'one too many'));
+    const blocked = await POST(await cookieReq(email, 'one too many'));
     expect(blocked.status).toBe(402);
     const body = await blocked.json();
     expect(body.upgradeRequired).toBe(true);
@@ -136,35 +140,36 @@ describe('POST /api/chat billing gating', () => {
     const email = 'free-no-gateway@example.com';
 
     for (let i = 0; i < 5; i++) {
-      const res = await POST(cookieReq(email, `msg ${i}`));
+      const res = await POST(await cookieReq(email, `msg ${i}`));
       // Allowed by billing, then failing on configuration — a materially
       // different outcome from the 402 this suite is meant to detect.
       expect(res.status).toBe(503);
     }
     expect(generateText).not.toHaveBeenCalled();
 
-    const blocked = await POST(cookieReq(email, 'one too many'));
+    const blocked = await POST(await cookieReq(email, 'one too many'));
     expect(blocked.status).toBe(402);
   });
 
   it('meters quota per billing subject', async () => {
     for (let i = 0; i < 5; i++) {
-      expect((await POST(cookieReq('a@example.com', `msg ${i}`))).status).toBe(200);
+      expect((await POST(await cookieReq('a@example.com', `msg ${i}`))).status).toBe(200);
     }
-    expect((await POST(cookieReq('a@example.com', 'blocked'))).status).toBe(402);
+    expect((await POST(await cookieReq('a@example.com', 'blocked'))).status).toBe(402);
     // A different subject starts with a fresh allowance.
-    expect((await POST(cookieReq('b@example.com', 'hello'))).status).toBe(200);
+    expect((await POST(await cookieReq('b@example.com', 'hello'))).status).toBe(200);
   });
 
   it('routes Pro users to grok-composer model path', async () => {
     await saveEntitlement({
+      accountId: billingIdentity.accountId,
       email: 'pro@example.com',
       plan: 'pro',
       status: 'active',
       leadModel: 'grok-4-1-fast',
       updatedAt: new Date().toISOString(),
     });
-    const res = await POST(cookieReq('pro@example.com', 'hello'));
+    const res = await POST(await cookieReq('pro@example.com', 'hello'));
     const body = await res.json();
     expect(body.routing.runtime).toBe('grok-composer');
     expect(body.plan).toBe('pro');
@@ -189,6 +194,7 @@ describe('POST /api/chat billing gating', () => {
     });
 
     await saveEntitlement({
+      accountId: billingIdentity.accountId,
       email: 'pro-lead@example.com',
       plan: 'pro',
       status: 'active',
@@ -196,7 +202,7 @@ describe('POST /api/chat billing gating', () => {
       updatedAt: new Date().toISOString(),
     });
 
-    const res = await POST(cookieReq('pro-lead@example.com', 'Score this lead and list action items.'));
+    const res = await POST(await cookieReq('pro-lead@example.com', 'Score this lead and list action items.'));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -223,7 +229,7 @@ describe('POST /api/chat billing gating', () => {
     const email = 'dogfood-free@example.com';
 
     for (let i = 0; i < 6; i++) {
-      const res = await POST(cookieReq(email, `dogfood ${i}`));
+      const res = await POST(await cookieReq(email, `dogfood ${i}`));
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.plan).toBe('pro');
@@ -249,6 +255,7 @@ describe('POST /api/chat billing gating', () => {
 
   it('does not meter Pro users against the free daily quota', async () => {
     await saveEntitlement({
+      accountId: billingIdentity.accountId,
       email: 'pro-heavy@example.com',
       plan: 'pro',
       status: 'active',
@@ -256,7 +263,7 @@ describe('POST /api/chat billing gating', () => {
       updatedAt: new Date().toISOString(),
     });
     for (let i = 0; i < 8; i++) {
-      const res = await POST(cookieReq('pro-heavy@example.com', `msg ${i}`));
+      const res = await POST(await cookieReq('pro-heavy@example.com', `msg ${i}`));
       expect(res.status).toBe(200);
     }
   });

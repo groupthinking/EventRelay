@@ -1,213 +1,79 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/billing/activate/route';
-import { getKaizenTraces, resetKaizenTracesForTests } from '@/lib/billing/kaizen-trace';
-import { getEntitlement, saveEntitlement, resetEntitlementStoreForTests } from '@/lib/billing/entitlement-store';
-
-const realActivate = vi.hoisted(() => ({
-  fn: null as null | typeof import('@/lib/billing/subscription-events').activateFromCheckoutSession,
-}));
-
-vi.mock('@/lib/billing/stripe-checkout', () => ({
-  getCheckoutSession: vi.fn(),
-}));
-
-vi.mock('@/lib/billing/checkout-session-store', () => ({
-  CHECKOUT_ACTIVATION_TTL_SECONDS: 60 * 60 * 24,
-  getCheckoutActivation: vi.fn().mockResolvedValue(null),
-  linkCheckoutActivation: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock('@/lib/billing/subscription-events', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/billing/subscription-events')>();
-  realActivate.fn = actual.activateFromCheckoutSession;
-  return {
-    activateFromCheckoutSession: vi.fn(actual.activateFromCheckoutSession),
-  };
-});
-
+import { resolveTrustedBillingIdentity } from '@/lib/billing/billing-context';
 import { getCheckoutSession } from '@/lib/billing/stripe-checkout';
 import { activateFromCheckoutSession } from '@/lib/billing/subscription-events';
+import { getCheckoutActivation } from '@/lib/billing/checkout-session-store';
+import { billingIdentity, boundSession } from '@/test/billing-fixtures';
+
+vi.mock('@/lib/billing/billing-context', () => ({ BILLING_EMAIL_COOKIE: 'er_billing_email', resolveTrustedBillingIdentity: vi.fn() }));
+vi.mock('@/lib/billing/stripe-checkout', () => ({ getCheckoutSession: vi.fn() }));
+vi.mock('@/lib/billing/subscription-events', () => ({ activateFromCheckoutSession: vi.fn() }));
+vi.mock('@/lib/billing/checkout-session-store', () => ({ CHECKOUT_ACTIVATION_TTL_SECONDS: 86400, getCheckoutActivation: vi.fn() }));
 
 beforeEach(() => {
-  resetEntitlementStoreForTests();
-  const real = realActivate.fn;
-  if (!real) {
-    throw new Error('activateFromCheckoutSession real implementation missing');
-  }
-  vi.mocked(activateFromCheckoutSession).mockReset();
-  vi.mocked(activateFromCheckoutSession).mockImplementation(real);
+  vi.clearAllMocks();
+  vi.mocked(resolveTrustedBillingIdentity).mockResolvedValue(billingIdentity);
+  vi.mocked(getCheckoutSession).mockResolvedValue(boundSession());
+  vi.mocked(activateFromCheckoutSession).mockResolvedValue({ ...billingIdentity, plan: 'pro', status: 'active', leadModel: 'test', updatedAt: new Date().toISOString() });
 });
+const request = (body: unknown = { sessionId: 'cs_bound' }) => new NextRequest('http://localhost/api/billing/activate', { method: 'POST', body: JSON.stringify(body) });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  resetKaizenTracesForTests();
-});
-
-function activateRequest(sessionId: string): NextRequest {
-  return new NextRequest('http://localhost/api/billing/activate', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sessionId }),
-  });
-}
-
-// This route is on PUBLIC_API_EXACT — unauthenticated, so any internet caller
-// can trigger the failure branch and read the response.
-describe('POST /api/billing/activate error leakage', () => {
-  it('never returns raw Stripe SDK error text', async () => {
-    const stripeMessage =
-      "No such checkout.session: 'cs_live_secret'; Invalid API Key provided: sk_live_****ABCD";
-    vi.mocked(getCheckoutSession).mockRejectedValue(new Error(stripeMessage));
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-
-    const res = await POST(activateRequest('cs_live_secret'));
-    const raw = await res.text();
-
-    expect(res.status).toBe(500);
-    expect(JSON.parse(raw)).toEqual({ error: 'activation_failed', code: 'activation_failed' });
-    for (const token of ['sk_live', 'No such checkout.session', 'Invalid API Key']) {
-      expect(raw).not.toContain(token);
-    }
-
-    // Raw detail is retained for operators only.
-    expect(JSON.stringify(consoleError.mock.calls)).toContain('sk_live_****ABCD');
-    expect(getKaizenTraces('billing').some((t) => t.observation === stripeMessage)).toBe(true);
-  });
-
-  it('rejects a malformed body without echoing parser internals', async () => {
-    const req = new NextRequest('http://localhost/api/billing/activate', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{not json',
-    });
-    const res = await POST(req);
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'invalid_json', code: 'invalid_json' });
-  });
-});
-
-// Every error branch must carry a stable machine-readable `code`, not only the
-// two that were sanitized for CWE-209 — otherwise a client cannot branch on the
-// contract this route declares.
-describe('POST /api/billing/activate error-code contract', () => {
-  it('returns session_id_required with a matching code', async () => {
-    const res = await POST(activateRequest('   '));
-
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      error: 'session_id_required',
-      code: 'session_id_required',
-    });
-  });
-
-  it('returns not_eligible with a matching code', async () => {
-    vi.mocked(getCheckoutSession).mockResolvedValue({ id: 'cs_free' } as never);
-    vi.mocked(activateFromCheckoutSession).mockResolvedValue(null);
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-
-    const res = await POST(activateRequest('cs_free'));
-
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({
-      error: 'not_eligible',
-      code: 'not_eligible',
-      sessionId: 'cs_free',
-    });
-  });
-
-  it('rejects post-TTL stale checkout sessions without calling activateFromCheckoutSession', async () => {
-    const expiredCreatedSec = Math.floor((Date.now() - 60 * 60 * 25 * 1000) / 1000);
-    vi.mocked(getCheckoutSession).mockResolvedValue({
-      id: 'cs_stale_25h',
-      created: expiredCreatedSec,
-      payment_status: 'paid',
-      status: 'complete',
-      customer_details: { email: 'stale@example.com' },
-      metadata: { plan: 'pro' },
-    } as never);
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-
-    const res = await POST(activateRequest('cs_stale_25h'));
-
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({
-      error: 'not_eligible',
-      code: 'not_eligible',
-      sessionId: 'cs_stale_25h',
-    });
+describe('checkout activation identity', () => {
+  it('rejects anonymous activation before accessing Stripe or cached links', async () => {
+    vi.mocked(resolveTrustedBillingIdentity).mockResolvedValue(null);
+    expect((await POST(request())).status).toBe(401);
+    expect(getCheckoutSession).not.toHaveBeenCalled();
+    expect(getCheckoutActivation).not.toHaveBeenCalled();
     expect(activateFromCheckoutSession).not.toHaveBeenCalled();
   });
-
-  it('blocks replay on fallback when the live entitlement is already downgraded to free', async () => {
-    await saveEntitlement({
-      email: 'canceled@example.com',
-      plan: 'free',
-      status: 'canceled',
-      stripeCustomerId: 'cus_canceled',
-      stripeSubscriptionId: 'sub_canceled',
-      leadModel: 'grok-4-1-fast',
-      updatedAt: new Date().toISOString(),
-    });
-
-    vi.mocked(getCheckoutSession).mockResolvedValue({
-      id: 'cs_replay_after_cancel',
-      created: Math.floor(Date.now() / 1000),
-      payment_status: 'paid',
-      status: 'complete',
-      customer_details: { email: 'canceled@example.com' },
-      metadata: { plan: 'pro' },
-      subscription: 'sub_canceled',
-    } as never);
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-
-    const res = await POST(activateRequest('cs_replay_after_cancel'));
-
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({
-      error: 'not_eligible',
-      code: 'not_eligible',
-      sessionId: 'cs_replay_after_cancel',
-    });
-    expect(activateFromCheckoutSession).toHaveBeenCalled();
-    const stored = await getEntitlement('canceled@example.com');
-    expect(stored?.plan).toBe('free');
-    expect(stored?.stripeSubscriptionId).toBe('sub_canceled');
+  it('rejects a different account even with the same verified email', async () => {
+    vi.mocked(getCheckoutSession).mockResolvedValue(boundSession(billingIdentity.email, 'google:victim'));
+    const response = await POST(request());
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'checkout_owner_mismatch', code: 'checkout_owner_mismatch' });
+    expect(activateFromCheckoutSession).not.toHaveBeenCalled();
   });
-
-  it('activates pro when a canceled user buys a new subscription', async () => {
-    await saveEntitlement({
-      email: 'returning@example.com',
-      plan: 'free',
-      status: 'canceled',
-      stripeCustomerId: 'cus_returning',
-      stripeSubscriptionId: 'sub_canceled',
-      leadModel: 'grok-4-1-fast',
-      updatedAt: new Date().toISOString(),
-    });
-
-    vi.mocked(getCheckoutSession).mockResolvedValue({
-      id: 'cs_new_after_cancel',
-      created: Math.floor(Date.now() / 1000),
-      payment_status: 'paid',
-      status: 'complete',
-      customer_details: { email: 'returning@example.com' },
-      metadata: { plan: 'pro' },
-      subscription: 'sub_new',
-    } as never);
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-
-    const res = await POST(activateRequest('cs_new_after_cancel'));
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.plan).toBe('pro');
-    expect(body.status).toBe('active');
-    expect(body.email).toBe('returning@example.com');
-    expect(activateFromCheckoutSession).toHaveBeenCalled();
-    const stored = await getEntitlement('returning@example.com');
-    expect(stored?.plan).toBe('pro');
-    expect(stored?.stripeSubscriptionId).toBe('sub_new');
+  it('rejects old unbound sessions and ignores cached links', async () => {
+    const session = boundSession();
+    session.metadata = { plan: 'pro', email: billingIdentity.email };
+    vi.mocked(getCheckoutSession).mockResolvedValue(session);
+    expect((await POST(request())).status).toBe(403);
+    expect(activateFromCheckoutSession).not.toHaveBeenCalled();
+    expect(getCheckoutActivation).not.toHaveBeenCalled();
+  });
+  it('allows the verified owner and deletes rather than mints guest cookies', async () => {
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ plan: 'pro', email: billingIdentity.email });
+    expect(response.cookies.get('er_billing_email')?.value).toBe('');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+  it.each([undefined, Date.now() / 1000 - 90000, Date.now() / 1000 + 1000])('rejects stale or invalid creation time %s', async (created) => {
+    vi.mocked(getCheckoutSession).mockResolvedValue({ ...boundSession(), created } as never);
+    expect((await POST(request())).status).toBe(402);
+    expect(activateFromCheckoutSession).not.toHaveBeenCalled();
+  });
+  it('preserves the not-eligible contract', async () => {
+    vi.mocked(activateFromCheckoutSession).mockResolvedValue(null);
+    const response = await POST(request());
+    expect(response.status).toBe(402);
+    expect(await response.json()).toEqual({ error: 'not_eligible', code: 'not_eligible', sessionId: 'cs_bound' });
+  });
+  it('does not expose provider error details', async () => {
+    vi.mocked(getCheckoutSession).mockRejectedValueOnce(new Error('Invalid API Key sk_live_private'));
+    const response = await POST(request());
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'activation_failed', code: 'activation_failed' });
+  });
+  it.each([null, [], {}, { sessionId: 42 }, { sessionId: ' ' }, { sessionId: 'cs_' + 'a'.repeat(256) }])('rejects malformed input %j', async (body) => {
+    expect((await POST(request(body))).status).toBe(400);
+    expect(getCheckoutSession).not.toHaveBeenCalled();
+  });
+  it('rejects invalid JSON', async () => {
+    const response = await POST(new NextRequest('http://localhost/api/billing/activate', { method: 'POST', body: '{' }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid_json', code: 'invalid_json' });
   });
 });

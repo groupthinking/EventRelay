@@ -22,8 +22,10 @@ import {
   templateSelectionFromManifest,
 } from '@/lib/capability-packs';
 import { clsx } from 'clsx';
-import Nav from '@/components/Nav';
-import { StudioAuthNavLink } from '@/components/StudioAuthNavLink';
+import VideoAppShell from '@/components/VideoAppShell';
+import StudioSourceEvidence from '@/components/studio/StudioSourceEvidence';
+import StudioCreationIntent, { parseCreationIntent, type CreationIntent } from '@/components/studio/StudioCreationIntent';
+import StudioLaunchPanel from '@/components/studio/StudioLaunchPanel';
 import { ANALYSIS_STOPPED_MESSAGE, dashboardPersistenceSucceeded, useDashboardStore, type Video } from '@/store/dashboard-store';
 import GroundedSpecReview from '@/components/GroundedSpecReview';
 import { chaptersFromPack, sopStepsFromPack, visualEventsFromPack } from '@/lib/emit-app-builder-sandbox';
@@ -131,6 +133,13 @@ const SAMPLE_READY_MESSAGE = 'Sample ready to review. Cached replay, not live ex
 export default function OneLoopStudio() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const [intentOverride, setIntentOverride] = useState<{ query: string | null; value: CreationIntent } | null>(null);
+  const viewQuery = searchParams.get('view');
+  const [viewOverride, setViewOverride] = useState<{ query: string | null; open: boolean } | null>(null);
+  const launchOpen = viewOverride?.query === viewQuery ? viewOverride.open : viewQuery === 'launch';
+  const intentQuery = searchParams.get('intent');
+  const creationIntent = intentOverride?.query === intentQuery ? intentOverride.value : parseCreationIntent(intentQuery);
+  const [quickActionSignal, setQuickActionSignal] = useState<{ prompt: string; nonce: number } | null>(null);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -1148,11 +1157,22 @@ export default function OneLoopStudio() {
           )}
         </section>
       )}
+      <StudioSourceEvidence video={selected} onSeek={canSeekActiveVideo ? seekActive : undefined} />
     </div>
   );
 
+  const prepareCreation = (prompt: string) => {
+    setViewOverride({ query: viewQuery, open: false });
+    setActivityMode('agents');
+    setQuickActionSignal((previous) => ({ prompt, nonce: (previous?.nonce ?? 0) + 1 }));
+  };
+
   const chatNode = (
+    <>
+    <StudioCreationIntent intent={creationIntent} onChange={(value) => setIntentOverride({ query: intentQuery, value })} ready={Boolean(selected?.videoPack) && !transcriptWorking} onCreate={prepareCreation} />
     <StudioIdeChat
+      quickActionSignal={quickActionSignal}
+      sample={Boolean(selected?.sample)}
       videoId={selected?.videoPack?.videoId ?? (videoId || null)}
       packId={selected?.videoPack?.packId ?? null}
       disabled={transcriptWorking}
@@ -1184,6 +1204,7 @@ export default function OneLoopStudio() {
         },
       }}
     />
+    </>
   );
 
   const handleActivityChange = (mode: StudioActivityMode) => {
@@ -1228,8 +1249,7 @@ export default function OneLoopStudio() {
   );
 
   return (
-    <div className="template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]">
-      <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
+    <VideoAppShell>
 
       <StudioIdeShell
         activityMode={activityMode}
@@ -1238,6 +1258,9 @@ export default function OneLoopStudio() {
         videoPane={videoPaneNode}
         chatPane={chatNode}
         outputPane={outputNode}
+        launchRequested={launchOpen}
+        onLaunchChange={(open) => setViewOverride({ query: viewQuery, open })}
+        launchPane={<StudioLaunchPanel video={selected} ready={Boolean(selected?.videoPack) && !transcriptWorking} onPrompt={prepareCreation} />}
       />
 
 
@@ -1266,6 +1289,6 @@ export default function OneLoopStudio() {
         </div>
       ) : null}
 
-    </div>
+    </VideoAppShell>
   );
 }

@@ -1,5 +1,7 @@
 import Stripe from 'stripe';
 import { billingLeadMetadata } from './grok-lead';
+import { billingOwnerMetadata } from './account-binding';
+import type { BillingIdentity } from './billing-context';
 import {
   resolveCheckoutAppUrl,
   resolveProCheckoutParams,
@@ -17,7 +19,7 @@ export function getStripeClient(): Stripe {
 
 export type CreateCheckoutInput = {
   annual: boolean;
-  customerEmail?: string;
+  identity: BillingIdentity;
   flow: 'acquisition' | 'renewal';
   customerId?: string;
 };
@@ -30,6 +32,7 @@ export type CreateCheckoutResult = {
 export async function createProCheckoutSession(
   input: CreateCheckoutInput,
 ): Promise<CreateCheckoutResult> {
+  const ownerMetadata = billingOwnerMetadata(input.identity);
   const stripe = getStripeClient();
   const appUrl = resolveCheckoutAppUrl();
   const params = resolveProCheckoutParams({ annual: input.annual, appUrl });
@@ -48,19 +51,21 @@ export async function createProCheckoutSession(
     success_url: params.successUrl,
     cancel_url: params.cancelUrl,
     customer: input.customerId,
-    customer_email: input.customerId ? undefined : input.customerEmail,
+    customer_email: input.customerId ? undefined : input.identity.email,
+    client_reference_id: input.identity.accountId,
     line_items: lineItems,
     metadata: {
       plan: 'pro',
       interval: params.interval,
       flow: input.flow,
-      ...(input.customerEmail ? { email: input.customerEmail } : {}),
+      ...ownerMetadata,
       ...billingLeadMetadata(),
     },
     subscription_data: {
       metadata: {
         plan: 'pro',
         flow: input.flow,
+        ...ownerMetadata,
         ...billingLeadMetadata(),
       },
     },

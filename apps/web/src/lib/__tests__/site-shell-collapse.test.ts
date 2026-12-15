@@ -17,9 +17,9 @@ function readWebFile(relativePath: string) {
 describe('Site shell collapse (Paper §5)', () => {
   it('Home never gates LiveOnRamp, ProjectWorkspaceHome, or ?shell= product switch', () => {
     const home = readSource('app/page.tsx');
-    expect(home).toContain('home-simple');
-    expect(home).toContain('HomePasteForm');
-    expect(home).toContain('href="/pricing"');
+    expect(home).toContain('VideoLibrary');
+    expect(readSource('components/home/VideoLibrary.tsx')).toContain('HomePasteForm');
+    expect(readSource('components/VideoAppShell.tsx')).toContain('href="/pricing"');
     expect(home).not.toMatch(/from ['"]@\/components\/home\/LiveOnRamp['"]/);
     expect(home).not.toMatch(/from ['"]@\/components\/home\/ProjectWorkspaceHome['"]/);
     expect(home).not.toContain('liveStudio');
@@ -75,10 +75,10 @@ describe('Site shell collapse (Paper §5)', () => {
     const shell = readSource('components/studio/StudioIdeShell.tsx');
     const workbench = readSource('components/OneLoopStudio.tsx');
     const workbenchCss = readWebFile('src/styles/studio-workbench.css');
-    expect(shell).toContain('studio-activity-rail');
-    expect(shell).toContain('data-shell="hybrid-d"');
-    expect(shell).toContain('aria-label="Stage"');
-    expect(shell).toContain('href="/pricing"');
+    expect(shell).toContain('aria-label="Build workspace views"');
+    expect(shell).toContain('data-shell="video-first"');
+    expect(shell).toContain('aria-label="Source video and evidence"');
+    expect(readSource('components/VideoAppShell.tsx')).toContain('href="/pricing"');
     expect(shell).not.toContain('href="/#get-pro"');
     expect(workbench).toContain("setActivityMode('video')");
     expect(workbenchCss).toContain(

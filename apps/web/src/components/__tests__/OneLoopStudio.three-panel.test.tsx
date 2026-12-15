@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(route.query),
 }));
-vi.mock('@/components/Nav', () => ({ default: () => null }));
+vi.mock('@/components/VideoAppShell', () => ({ default: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 const seekToMock = vi.fn();
 const playerStateMock = vi.fn((_videoId: string | null, _options?: { direct?: boolean }) => ({
   containerRef: (() => undefined) as (node: HTMLDivElement | null) => void,
@@ -101,8 +101,8 @@ describe('OneLoopStudio IDE shell', () => {
   it('renders hybrid-D IdeShell with Analyze video, Download workspace, and Check always in the toolbar', () => {
     render(<OneLoopStudio />);
     expect(screen.getByTestId('studio-ide-shell')).toBeTruthy();
-    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
-    expect(screen.getByTestId('studio-activity-rail')).toBeTruthy();
+    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('video-first');
+    expect(screen.getByRole('tablist', { name: 'Build workspace views' })).toBeTruthy();
     expect(screen.getByTestId('studio-stage-plane')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-toolbar')).toBeTruthy();
     expect(screen.getByTestId('studio-ide-video-pane')).toBeTruthy();
@@ -610,7 +610,7 @@ describe('OneLoopStudio IDE shell', () => {
     fireEvent.change(screen.getByLabelText('YouTube URL'), { target: { value: running.url } });
     fireEvent.click(screen.getByTestId('studio-ide-run'));
     await screen.findByTestId('studio-ide-cancel');
-    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('hybrid-d');
+    expect(screen.getByTestId('studio-ide-shell').dataset.shell).toBe('video-first');
     expect(screen.getByTestId('studio-stage-workspace')).toBeTruthy();
     const steps = screen.getByTestId('studio-extraction-steps');
     expect(steps.querySelector('[data-step="transcript"]')?.getAttribute('data-state')).toBe('idle');

@@ -38,6 +38,7 @@ import type { AppBuilderSopStep } from '@/lib/emit-app-builder-sandbox';
 export type StudioIdeChatProps = {
   videoId: string | null;
   packId: string | null;
+  sample?: boolean;
   disabled?: boolean;
   isWorking?: boolean;
   statusText?: string;
@@ -404,6 +405,7 @@ function AssistantProse({
 export default function StudioIdeChat({
   videoId,
   packId,
+  sample = false,
   disabled,
   isWorking,
   statusText,
@@ -535,6 +537,7 @@ export default function StudioIdeChat({
         const body: Record<string, unknown> = { query, history };
         if (videoId) body.video_id = videoId;
         if (packId) body.pack_id = packId;
+        if (sample) body.sample = true;
         if (planInterviewQuestions) {
           const structured = parseStructuredInterviewAnswer(query);
           const draftPayload = structured
@@ -622,6 +625,7 @@ export default function StudioIdeChat({
       messages,
       onSubmitUrl,
       packId,
+      sample,
       planInterviewDraft,
       planInterviewQuestions,
       sending,

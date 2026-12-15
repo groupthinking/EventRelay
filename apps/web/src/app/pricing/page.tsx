@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { Check, CreditCard, GitFork, Minus, ShieldCheck } from 'lucide-react';
-import Nav from '@/components/Nav';
+import VideoAppShell from '@/components/VideoAppShell';
 import Footer from '@/components/Footer';
 import ProCheckoutButton from '@/components/billing/ProCheckoutButton';
 import ProRenewPanel from '@/components/billing/ProRenewPanel';
@@ -48,8 +48,7 @@ export default function PricingPage() {
   const [annual, setAnnual] = useState(false);
 
   return (
-    <div className="min-h-screen" style={{ background: 'var(--uvai-bg)', color: 'var(--uvai-ink)' }}>
-      <Nav />
+    <VideoAppShell>
 
       <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--uvai-border-strong)] bg-[var(--uvai-surface)] px-4 py-3">
@@ -260,6 +259,6 @@ export default function PricingPage() {
       </main>
 
       <Footer variant="compact" />
-    </div>
+    </VideoAppShell>
   );
 }

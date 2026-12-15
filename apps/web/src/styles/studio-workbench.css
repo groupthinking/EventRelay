@@ -142,7 +142,7 @@
 }
 
 /* ---- Antigravity Conversation UX (all widths) ---- */
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-header {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -155,7 +155,7 @@
   flex-shrink: 0;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-status-pill {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-status-pill {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -171,19 +171,19 @@
   color: var(--uvai-ink-soft);
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-status-pill[data-state='ready'] {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-status-pill[data-state='ready'] {
   border-color: var(--uvai-success-border);
   background: var(--uvai-success-bg);
   color: var(--uvai-success-ink);
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-status-pill[data-state='working'] {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-status-pill[data-state='working'] {
   border-color: rgba(20, 110, 245, 0.45);
   background: var(--uvai-accent-soft);
   color: var(--uvai-accent-ink);
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .uvai-chat-user {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .uvai-chat-user {
   align-self: flex-end;
   border-radius: 16px 16px 4px 16px;
   background: var(--uvai-accent);
@@ -198,7 +198,7 @@
   box-shadow: none;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .uvai-chat-assistant {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .uvai-chat-assistant {
   align-self: stretch;
   width: 100%;
   max-width: 100%;
@@ -215,7 +215,7 @@
   box-shadow: none;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-prompt-pill {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-prompt-pill {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -240,12 +240,12 @@
     background 150ms ease;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-prompt-pill:hover {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-prompt-pill:hover {
   border-color: var(--uvai-accent);
   background: var(--uvai-accent-soft);
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-ts-chip {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-ts-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -267,19 +267,19 @@
     border-color 150ms ease;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-ts-chip:hover {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-ts-chip:hover {
   border-color: var(--uvai-accent);
   background: rgba(20, 110, 245, 0.24);
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .template-chat-composer {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .template-chat-composer {
   flex-shrink: 0;
   padding: 10px 12px 12px;
   border-top: 1px solid var(--uvai-border);
   background: var(--uvai-bg);
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-composer-box {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-composer-box {
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -293,13 +293,13 @@
     box-shadow 150ms ease;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-composer-box:focus-within {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-composer-box:focus-within {
   border-color: var(--uvai-accent);
   box-shadow: 0 0 0 3px rgba(20, 110, 245, 0.22);
   outline: none;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-composer-box .uvai-input {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-composer-box .uvai-input {
   border: 0;
   box-shadow: none;
   background: transparent;
@@ -313,12 +313,12 @@
   resize: none;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-composer-box .uvai-input:focus {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-composer-box .uvai-input:focus {
   outline: none;
   box-shadow: none;
 }
 
-:is(.uvai-cards.template-studio-shell, .studio-chat-drawer) .studio-chat-composer-box .template-send {
+:is(.uvai-cards.template-studio-shell, .studio-chat-drawer, .creation-studio) .studio-chat-composer-box .template-send {
   width: 34px;
   height: 34px;
   border-radius: 10px;

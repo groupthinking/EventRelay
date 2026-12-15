@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
+import { useRouter } from 'next/navigation';
 
 declare global {
   interface Window {
@@ -34,6 +35,7 @@ export default function ProCheckoutButton({
   className,
   label = 'Continue to secure checkout',
 }: ProCheckoutButtonProps) {
+  const router = useRouter();
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const widgetRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -102,6 +104,10 @@ export default function ProCheckoutButton({
         signal: AbortSignal.timeout(30_000),
       });
       const data = (await res.json()) as { url?: string; error?: string; sessionId?: string };
+      if (res.status === 401) {
+        router.push('/login?callbackUrl=%2Fpricing');
+        return;
+      }
       if (!res.ok) {
         throw new Error(data.error ?? 'checkout_failed');
       }
