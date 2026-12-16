@@ -48,6 +48,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
+          # A retry must produce its own report, even if the script exits zero.
+          report="${RUNNER_TEMP:?}/agent-inventory.md"
+          rm -f -- "$report"
           if [ -f scripts/ci/agent_inventory.py ]; then
             python scripts/ci/agent_inventory.py --out "$RUNNER_TEMP"
           else
@@ -56,7 +59,11 @@ jobs:
               "# Agent inventory (check before starting work)" \
               "" \
               "_Unavailable: this checkout predates scripts/ci/agent_inventory.py._" \
-              > "$RUNNER_TEMP/agent-inventory.md"
+              > "$report"
+          fi
+          if [ -L "$report" ] || [ ! -f "$report" ] || ! grep -q '[^[:space:]]' "$report"; then
+            echo "::error::Expected a fresh, nonempty agent inventory report at $report."
+            exit 1
           fi
 
       - name: Expose inventory to the agent

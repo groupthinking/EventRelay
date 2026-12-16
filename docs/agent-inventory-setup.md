@@ -4,8 +4,11 @@ Copilot loads `.github/workflows/copilot-setup-steps.yml` from the default
 branch, but the checked-out task branch can predate `scripts/ci/agent_inventory.py`.
 The setup steps in #3016 handle that case without changing tracked files.
 
-- When the script exists, run it and propagate any failure. A script error is
-  not treated as an older checkout.
+- Each attempt clears the previous generated Markdown file in `$RUNNER_TEMP`.
+  When the script exists, run it and propagate any failure. Even on exit zero,
+  setup requires a fresh regular report containing non-whitespace text. If that
+  check fails, inspect the script's `--out` handling before retrying. A missing
+  report, a link or an empty file stops setup before it touches the checkout.
 - When it is missing, emit a warning and expose an explicitly unavailable
   inventory. Inspect current GitHub activity before choosing work; the placeholder
   is not evidence that no agents are active.
@@ -20,5 +23,5 @@ The setup steps in #3016 handle that case without changing tracked files.
 
 After updating the task branch from the default branch, rerun setup to restore
 the live inventory. Run `pytest tests/unit/test_agent_inventory.py -o addopts=''`
-to verify missing, successful, and failing script behavior, including the
+to verify missing, successful, and failing scripts, invalid output on retry and the
 `git add --all` boundary in normal and linked checkouts.

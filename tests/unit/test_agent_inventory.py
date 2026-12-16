@@ -182,6 +182,37 @@ def test_exposure_preserves_checkout_when_inventory_cannot_be_ignored(
     assert _git(workspace, "status", "--porcelain") == before
 
 
+@pytest.mark.parametrize("output", ["missing", "empty", "blank", "directory", "link"])
+def test_setup_requires_a_fresh_inventory_report(tmp_path, output):
+    workspace = _checkout(tmp_path)
+    # Reuse the runner directory after an older checkout produced a fallback.
+    first = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+    assert first.returncode == 0, first.stderr
+    report = tmp_path / "runner-temp" / "agent-inventory.md"
+    assert "unavailable" in report.read_text().lower()
+
+    script = workspace / "scripts" / "ci" / "agent_inventory.py"
+    script.parent.mkdir(parents=True)
+    operations = {
+        "missing": "pass",
+        "empty": "report.write_text('')",
+        "blank": "report.write_text('  \\n')",
+        "directory": "report.unlink(missing_ok=True)\nreport.mkdir()",
+        "link": "report.unlink(missing_ok=True)\nreport.symlink_to(__file__)",
+    }
+    script.write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "report = Path(sys.argv[2]) / 'agent-inventory.md'\n"
+        + operations[output]
+        + "\n"
+    )
+    result = _run_setup_step(tmp_path, workspace, INVENTORY_STEP)
+
+    assert result.returncode != 0
+    assert "::error::" in result.stdout
+    assert not (workspace / ".agent-inventory.md").exists()
+
+
 def test_setup_steps_still_fail_when_inventory_script_errors(tmp_path):
     workspace = tmp_path / "workspace"
     script = workspace / "scripts" / "ci" / "agent_inventory.py"
