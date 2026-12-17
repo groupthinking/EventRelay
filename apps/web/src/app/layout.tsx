@@ -6,6 +6,8 @@ import './globals.css';
 import '@/styles/openai-template.css';
 import { StructuredData } from '@/components/StructuredData';
 import { AuthSessionProvider } from '@/components/AuthSessionProvider';
+import { DeploymentToolbar } from '@/components/DeploymentToolbar';
+import { Suspense } from 'react';
 
 const inter = localFont({
   src: './fonts/InterVariable.woff2',
@@ -100,6 +102,9 @@ export default function RootLayout({
           <StructuredData />
           <AuthSessionProvider>{children}</AuthSessionProvider>
         </div>
+        <Suspense fallback={null}>
+          <DeploymentToolbar />
+        </Suspense>
         {shouldLoadAnalytics && <Analytics />}
         {shouldLoadAnalytics && <SpeedInsights />}
       </body>

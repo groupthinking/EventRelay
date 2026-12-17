@@ -27,6 +27,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
     "@opentelemetry/instrumentation": "0.302.0",
     "@opentelemetry/resources": "3.1.2",
+    "@opentelemetry/sdk-trace": "3.1.2",
     "@opentelemetry/semantic-conventions": "1.45.0",
     "@radix-ui/react-tabs": "^1.2.4",
     "@sentry/nextjs": "^11.25.0",
@@ -39,6 +40,7 @@
     "@vercel/blob": "^2.9.0",
     "@vercel/functions": "^3.12.2",
     "@vercel/speed-insights": "^2.1.0",
+    "@vercel/toolbar": "^0.2.9",
     "ai": "7.1.4",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
@@ -63,8 +65,7 @@
     "v0": "4.0.3",
     "workflow": "^5.9.2",
     "zod": "^4.6.7",
-    "zustand": "^5.1.0",
-    "@opentelemetry/sdk-trace": "3.1.2"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.0",
