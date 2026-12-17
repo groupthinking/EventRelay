@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Opt the web build, lint, tests, type check and app-builder gate into Vercel CI. See [setup background](https://github.com/groupthinking/EventRelay/pull/2555). To verify, run `npm ci` then `npx turbo run build lint test type-check assemble:app-builder --filter=tag:ci --cache=local:` and compare the five tasks with the Vercel run for the pushed SHA. Keep service checks and persistent servers outside this selection.
+
 - Reconcile the preview-auth branch with the canonical Home/Studio shell from #2944 while retaining the carousel, inline sample action, homepage contrast preference, and development auth loader (#1058). The loader treats canonical and legacy Google credential names as equivalent so root defaults cannot override an app-local or injected alias. Regression procedure: run the HomePasteForm, DailyVideoCarousel, Nav.template, site-shell-collapse, home-sell-surface, auth-paths, and load-development-auth-env tests; verify the sample link stays inside the Home URL bar and retired onramp files remain absent.
 
 - Studio checklist progress renders as a React list under the same `uvai:browser-checklist:v1:` key. The unused Add-pack force-add path and the unused Ship hint are gone. Related: #2328.
