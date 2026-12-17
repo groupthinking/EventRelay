@@ -5,6 +5,7 @@
   ],
   "tasks": {
     "build": {
+      "tags": ["ci"],
       "dependsOn": [
         "^build"
       ],
@@ -16,8 +17,10 @@
         "apps/web/.next/**"
       ]
     },
-    "lint": {},
-    "test": {},
+    "lint": { "tags": ["ci"] },
+    "test": { "tags": ["ci"] },
+    "type-check": { "tags": ["ci"] },
+    "assemble:app-builder": { "tags": ["ci"] },
     "dev": {
       "cache": false,
       "persistent": true,
