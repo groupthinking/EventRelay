@@ -75,6 +75,8 @@ import {
   type StudioGateReceiptView,
 } from '@/lib/gate-transition';
 import { CANONICAL_STUDIO_PATH } from '@/lib/auth-paths';
+import { videoWorkspace } from '@/lib/video-workspace';
+import VideoStudio from '@/components/studio/VideoStudio';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 import StudioIdeChat from '@/components/studio/StudioIdeChat';
 import StudioIdeOutput, { type OutputSection } from '@/components/studio/StudioIdeOutput';
@@ -1087,6 +1089,17 @@ export default function OneLoopStudio() {
     />
   ) : null;
 
+  const chapterLinks = shellPack?.chapters?.map((chapter, index) => (
+    <button key={`${chapter.topic}-${index}`} type="button" data-testid={`studio-quick-jump-${index}`} disabled={!canSeekActiveVideo}
+      title={canSeekActiveVideo ? `Seek to ${chapter.start}s` : 'Source player does not match this evidence.'}
+      onClick={() => { if (canSeekActiveVideo) seekActive(chapter.start); }}
+      className="block w-full py-2 text-left text-[var(--uvai-accent-ink)] disabled:opacity-50">
+      <span className="font-mono">{videoWorkspace
+        ? Math.floor(chapter.start / 60) + ':' + String(Math.floor(chapter.start % 60)).padStart(2, '0')
+        : chapter.start + 's'}</span> · {chapter.topic}
+    </button>
+  ));
+
   const videoPaneNode = (
     <div className="studio-source-stack flex min-w-0 flex-col gap-3">
       {selected?.sample && (
@@ -1121,12 +1134,18 @@ export default function OneLoopStudio() {
       )}
       {selected && (
         <section className="studio-source-meta" aria-label="Source details">
+          {videoWorkspace && Boolean(chapterLinks?.length) && (
+            <div className="vw-chapters">
+              <h2>Chapters</h2>
+              {chapterLinks}
+            </div>
+          )}
           <h2>{formatSavedVideoLabel(selected)}</h2>
           <p>{transcriptWorking ? 'Receiving evidence. Partial results stay available.' : selected.status === 'failed' ? 'Run incomplete. Review the available evidence or retry.' : 'Review the source before acting on a task.'}</p>
           {sourceWatchHref && <a href={sourceWatchHref} target="_blank" rel="noreferrer" data-testid="studio-watch-on-youtube" className="inline-flex min-h-11 items-center text-[var(--uvai-accent-ink)] underline underline-offset-4">Open source on YouTube ↗</a>}
           {selected.videoPack && (
             <details>
-              <summary className="cursor-pointer content-center">Source details and chapters</summary>
+              <summary className="cursor-pointer content-center">{videoWorkspace ? 'Source details' : 'Source details and chapters'}</summary>
               <dl>
                 <div><dt>Source</dt><dd>{selected.videoPack.sourceUrl}</dd></div>
                 <div><dt>Source hash</dt><dd className="font-mono">{selected.videoPack.sourceHash}</dd></div>
@@ -1136,14 +1155,7 @@ export default function OneLoopStudio() {
                 <div><dt>Saved</dt><dd>{selected.sample ? 'Cached sample on this device' : 'On this device; not platform history'}</dd></div>
               </dl>
               {timelineNode}
-              {shellPack?.chapters?.map((chapter, index) => (
-                <button key={`${chapter.topic}-${index}`} type="button" data-testid={`studio-quick-jump-${index}`} disabled={!canSeekActiveVideo}
-                  title={canSeekActiveVideo ? `Seek to ${chapter.start}s` : 'Source player does not match this evidence.'}
-                  onClick={() => { if (canSeekActiveVideo) seekActive(chapter.start); }}
-                  className="block w-full py-2 text-left text-[var(--uvai-accent-ink)] disabled:opacity-50">
-                  <span className="font-mono">{chapter.start}s</span> · {chapter.topic}
-                </button>
-              ))}
+              {!videoWorkspace && chapterLinks}
             </details>
           )}
         </section>
@@ -1227,11 +1239,12 @@ export default function OneLoopStudio() {
     />
   );
 
+  const WorkspaceShell = videoWorkspace ? VideoStudio : StudioIdeShell;
   return (
-    <div className="template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]">
+    <div className={videoWorkspace ? 'vw-studio-page' : 'template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]'}>
       <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
 
-      <StudioIdeShell
+      <WorkspaceShell
         activityMode={activityMode}
         onActivityChange={handleActivityChange}
         toolbar={toolbarNode}
