@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
+import { captionText, previewAssets } from './video-workspace-input.mjs';
 import { chromium } from '@playwright/test';
 
 const require = createRequire(import.meta.url);
@@ -29,7 +30,7 @@ const segments = [];
 for (const cue of captions.replaceAll('\r', '').split(/\n\s*\n/)) {
   const match = cue.match(/^(\d+:\d\d:\d\d\.\d+) --> (\d+:\d\d:\d\d\.\d+).*\n([\s\S]+)/m);
   if (!match) continue;
-  const text = match[3].replace(/<[^>]*>/g, '').replaceAll('&nbsp;', ' ').replaceAll('&amp;', '&').replaceAll('&#39;', "'").replace(/\s+/g, ' ').trim();
+  const text = captionText(match[3]);
   const start_s = seconds(match[1]);
   const end_s = seconds(match[2]);
   if (!text || text === segments.at(-1)?.text) continue;
@@ -72,14 +73,15 @@ for (const name of ['install', 'build', 'typecheck']) {
   assert.equal(receipt.gates.find(g => g.name === name)?.status, 'pass', name);
 }
 const dist = join(out, 'dist');
+const assets = previewAssets(dist);
 const server = createServer((req, res) => {
-  const path = req.url === '/' ? '/index.html' : req.url;
-  if (!/^\/(index\.html|assets\/[\w.-]+\.(js|css))$/.test(path) || !existsSync(join(dist, path))) {
+  const content = assets.get(req.url);
+  if (!content) {
     res.writeHead(404).end();
     return;
   }
-  res.setHeader('Content-Type', path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'text/html');
-  res.end(readFileSync(join(dist, path)));
+  res.setHeader('Content-Type', req.url.endsWith('.js') ? 'text/javascript' : req.url.endsWith('.css') ? 'text/css' : 'text/html');
+  res.end(content);
 });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');

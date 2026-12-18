@@ -23,6 +23,7 @@ On Vercel the root build command sets that public flag only for preview builds o
 npm test -w eventrelay-web
 STUDIO_URL=http://127.0.0.1:3000/studio node apps/web/scripts/studio-browser-checklist-smoke.mjs
 python3 -m unittest scripts.testing.test_video_workspace_watch
+node --test apps/web/scripts/video-workspace-input.test.mjs
 ```
 
 ## Run a local source check
