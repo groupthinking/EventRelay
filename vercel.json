@@ -1,7 +1,7 @@
 {
   "framework": "nextjs",
   "installCommand": "npm install --legacy-peer-deps",
-  "buildCommand": "if [ \"$VERCEL_ENV\" = preview ] && [ \"$VERCEL_GIT_COMMIT_REF\" = feat/restore-video-workspace-ui ]; then export NEXT_PUBLIC_VIDEO_WORKSPACE=1; else export NEXT_PUBLIC_VIDEO_WORKSPACE=0; fi; npm run build",
+  "buildCommand": "if [ \"$VERCEL_ENV\" = production ] || { [ \"$VERCEL_ENV\" = preview ] && [ \"$VERCEL_GIT_COMMIT_REF\" = feat/restore-video-workspace-ui ]; }; then export NEXT_PUBLIC_VIDEO_WORKSPACE=1; else export NEXT_PUBLIC_VIDEO_WORKSPACE=0; fi; npm run build",
   "outputDirectory": "apps/web/.next",
   "redirects": [
     {
