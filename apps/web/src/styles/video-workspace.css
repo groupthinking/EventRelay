@@ -139,6 +139,11 @@
 .vw-body:not([hidden]) { height: clamp(470px, 67dvh, 900px); overflow: auto; }
 .vw-studio[data-focus='true'] .vw-stage { grid-template-columns: minmax(0, 1fr); }
 .vw-studio[data-focus='true'] .studio-player-frame { max-width: 125dvh; }
+.vw-studio .studio-player-frame.aspect-video[data-fit='true'] {
+  width: min(100%, calc((100dvh - 96px) * 16 / 9));
+  inline-size: min(100%, calc((100dvh - 96px) * 16 / 9));
+  margin-inline: auto;
+}
 .vw-studio .studio-source-meta button:hover { background: var(--uvai-surface-warm); }
 .vw-studio .studio-source-meta h2 { font-size: 20px; font-weight: 600; letter-spacing: -.035em; }
 .vw-studio .studio-source-meta summary { padding-block: 12px; font-weight: 600; }
