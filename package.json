@@ -22,21 +22,21 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "brace-expansion": "^5.1.4",
+    "brace-expansion": "^5.1.5",
     "eslint": "^9.39.5",
-    "jsdom": "^31.0.1",
-    "next": "16.5.1",
-    "turbo": "^2.11.14",
+    "jsdom": "^31.3.0",
+    "next": "16.5.2",
+    "turbo": "^2.11.16",
     "typescript": "6.0.3",
     "undici": "^8.14.1",
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "vitest": "^5.0.3"
   },
   "overrides": {
     "typescript": "6.0.3",
     "react": "^19",
     "react-dom": "^19",
-    "next": "16.5.1",
+    "next": "16.5.2",
     "nth-check": "^2.0.1",
     "postcss": "^8.5.18",
     "@workflow/world-local": {
@@ -50,7 +50,7 @@
     "@temporalio/client": {
       "uuid": "11.1.1"
     },
-    "vite": "8.4.2",
+    "vite": "8.4.4",
     "picomatch": "npm:@ryotsu/picomatch@4.0.7-a",
     "protobufjs": "^7.6.6",
     "sharp": "^0.35.5",
@@ -92,17 +92,17 @@
     "ws": "^8.23.1"
   },
   "dependencies": {
-    "@ai-sdk/gateway": "^4.0.166",
+    "@ai-sdk/gateway": "^4.0.171",
     "@google-cloud/text-to-speech": "^7.3.0",
-    "@google/genai": "^3.8.0",
-    "@opentelemetry/core": "^3.1.2",
-    "@types/node": "^26.6.11",
-    "ai": "^7.1.4",
+    "@google/genai": "^3.11.0",
+    "@opentelemetry/core": "^3.2.0",
+    "@types/node": "^26.6.12",
+    "ai": "^7.1.9",
     "chrome-devtools-mcp": "^1.16.0",
     "dotenv": "^18.0.10",
-    "openai": "^7.71.0",
+    "openai": "^7.76.0",
     "react": "^19",
     "react-dom": "^19",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
