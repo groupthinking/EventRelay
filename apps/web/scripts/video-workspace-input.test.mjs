@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,4 +24,21 @@ test('the preview serves a fixed snapshot of the built page and JS/CSS only', t 
   assert.deepEqual([...assets.keys()].sort(), ['/', '/assets/example.css', '/assets/example.js', '/index.html']);
   assert.equal(assets.get('/').toString(), 'hello');
   assert.equal(assets.get('/assets/example.js').toString(), 'example.js');
+});
+
+test('Vercel enables the workspace in production and on its dedicated preview only', () => {
+  const { buildCommand } = JSON.parse(readFileSync(new URL('../../../vercel.json', import.meta.url), 'utf8'));
+  assert.ok(buildCommand.endsWith('npm run build'));
+  const command = buildCommand.slice(0, -'npm run build'.length) + 'printf %s "$NEXT_PUBLIC_VIDEO_WORKSPACE"';
+  for (const [target, ref, flag] of [
+    ['production', 'main', '1'],
+    ['preview', 'feat/restore-video-workspace-ui', '1'],
+    ['preview', 'another-branch', '0'],
+    ['development', 'main', '0'],
+  ]) {
+    assert.equal(execFileSync('sh', ['-c', command], {
+      encoding: 'utf8',
+      env: { ...process.env, VERCEL_ENV: target, VERCEL_GIT_COMMIT_REF: ref },
+    }), flag);
+  }
 });
