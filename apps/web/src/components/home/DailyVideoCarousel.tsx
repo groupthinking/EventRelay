@@ -126,7 +126,7 @@ export default function DailyVideoCarousel() {
         </>
       ) : (
         <div className="live-video-empty" role="status">
-          <p>{isLoading ? 'Finding the latest videos…' : error ? 'The video feed is temporarily unavailable.' : 'No new videos from these channels this week. Check back soon.'}</p>
+          <p>{isLoading ? 'Finding the latest videos…' : error ? 'The video feed is temporarily unavailable.' : data?.partial ? 'Some sources are temporarily unavailable. No recent videos are available from the remaining sources.' : 'No new videos from these channels this week. Check back soon.'}</p>
           {!isLoading && <button type="button" onClick={() => void mutate()}>Try again</button>}
         </div>
       )}

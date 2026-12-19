@@ -59,6 +59,15 @@ describe('DailyVideoCarousel', () => {
     expect(scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'instant' });
   });
 
+  it('reports unavailable sources when the remaining sources have no recent videos', () => {
+    mocks.useSWR.mockReturnValue({ data: { videos: [], partial: true, delayed: false }, mutate: mocks.mutate });
+    render(<DailyVideoCarousel />);
+    expect(screen.getByRole('status').textContent).toContain('Some sources are temporarily unavailable');
+    expect(screen.queryByText(/No new videos from these channels this week/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+  });
+
   it('shows honest loading, empty, unavailable and partial-source states', () => {
     mocks.useSWR.mockReturnValue({ isLoading: true });
     const { rerender } = render(<DailyVideoCarousel />);
