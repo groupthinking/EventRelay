@@ -23,7 +23,8 @@ curl -sX POST https://uvai.io/api/video/pack \
   -H 'content-type: application/json' \
   -d '{"url":"https://www.youtube.com/watch?v=auJzb1D-fag"}'
 
-# 2. Poll by video_id until HTTP 200 (202 means still processing).
+# 2. Poll by video_id while HTTP 202; on HTTP 200, inspect the JSON status.
+# status=success means ready; status=error is a failed extraction, not a pack.
 curl -s "https://uvai.io/api/video/pack?video_id=auJzb1D-fag"
 ```
 
@@ -31,7 +32,7 @@ A successful response is `{"status":"success","data":{...}}`. Useful fields in `
 
 | HTTP status | Meaning |
 | --- | --- |
-| 200 | Pack is ready |
+| 200 | Inspect JSON `status`: `success` means the pack is ready; `error` means extraction failed (a new POST retries it) |
 | 202 | Extraction is still processing; poll again |
 | 402 | Free extraction limit reached for this requester (sign in or upgrade); `Retry-After` gives seconds until the UTC reset |
 | 429 | Daily limit or global daily extraction capacity reached; `Retry-After` gives seconds until the UTC reset |
