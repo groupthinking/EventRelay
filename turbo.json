@@ -5,6 +5,7 @@
   ],
   "tasks": {
     "build": {
+      "env": ["NEXT_PUBLIC_VIDEO_WORKSPACE", "NEXT_PUBLIC_STUDIO_CAPTION_IMPORT"],
       "dependsOn": [
         "^build"
       ],
