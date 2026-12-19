@@ -1,5 +1,6 @@
 'use client';
 
+import { usesVideoWorkspace } from '@/lib/video-workspace';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react';
@@ -78,6 +79,8 @@ export default function AppShell({ children }: AppShellProps) {
   useEffect(() => {
     setRuns(readRecentRuns());
   }, []);
+
+  if (usesVideoWorkspace(pathname)) return children;
 
   const onNewProject = (event: MouseEvent<HTMLAnchorElement>) => {
     if (pathname !== '/') return;

@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Bring the [video redesign](https://github.com/groupthinking/EventRelay/pull/3009) into an isolated preview with searchable Discover, Focus and Split layouts, and repeatable [local source checks](docs/video-workspace-preview.md). Keep production on its current layout. [PR #3030](https://github.com/groupthinking/EventRelay/pull/3030) also limits browser checks to compiled files and decodes captions once.
+
 - Add an explicitly opted-in Vercel Toolbar (`?vercel-toolbar=1`) and permit its documented CSP origins without changing normal visitor injection. SOP and regression checks: [Vercel Toolbar](docs/vercel-toolbar.md).
 
 - Reconcile the preview-auth branch with the canonical Home/Studio shell from #2944 while retaining the carousel, inline sample action, homepage contrast preference, and development auth loader (#1058). The loader treats canonical and legacy Google credential names as equivalent so root defaults cannot override an app-local or injected alias. Regression procedure: run the HomePasteForm, DailyVideoCarousel, Nav.template, site-shell-collapse, home-sell-surface, auth-paths, and load-development-auth-env tests; verify the sample link stays inside the Home URL bar and retired onramp files remain absent.

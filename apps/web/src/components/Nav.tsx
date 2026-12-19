@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usesVideoWorkspace } from '@/lib/video-workspace';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
@@ -294,6 +295,7 @@ export default function Nav({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  if (usesVideoWorkspace(pathname)) return null;
   if (variant === 'rail') {
     return (
       <RailNav
