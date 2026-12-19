@@ -1166,7 +1166,7 @@ export default function OneLoopStudio() {
       onRetryTranscript={() => void runAnalysis(url || selected?.url || '')}
       activeSection={outputSection}
       onSeek={canSeekActiveVideo ? seekActive : undefined}
-      onBoundTaskSeek={canSeekActiveVideo ? (seconds) =>
+      onBoundTaskSeek={canSeekActiveVideo && !playerFailed ? (seconds) =>
         seekActive(seconds, window.matchMedia('(max-width: 679px)').matches) : undefined}
       onQuoteToChat={selected?.videoPack && !transcriptWorking ? (text, timestampSec) => {
         setQuoteSignal((prev) => ({ text, timestampSec, nonce: (prev?.nonce ?? 0) + 1 }));
