@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Enable the video workspace in production while retaining its dedicated preview. If the release needs rollback, revert the rollout commit and verify the previous layout on UVAI.io. [#3035](https://github.com/groupthinking/EventRelay/issues/3035).
+
 - Bring the [video redesign](https://github.com/groupthinking/EventRelay/pull/3009) into an isolated preview with searchable Discover, Focus and Split layouts, and repeatable [local source checks](docs/video-workspace-preview.md). Keep production on its current layout. [PR #3030](https://github.com/groupthinking/EventRelay/pull/3030) also limits browser checks to compiled files and decodes captions once.
 
 - Add an explicitly opted-in Vercel Toolbar (`?vercel-toolbar=1`) and permit its documented CSP origins without changing normal visitor injection. SOP and regression checks: [Vercel Toolbar](docs/vercel-toolbar.md).
