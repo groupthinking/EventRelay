@@ -363,6 +363,7 @@ output = "reports/lcov.info"
 # Soup Sieve 4 requires Python 3.11.5. Keep Beautiful Soup's modern selector
 # implementation on the older patch releases still admitted by requires-python.
 constraint-dependencies = [
+    "urllib3>=2.8.1",
     "soupsieve<4; python_full_version < '3.11.5'",
     "soupsieve==4.0; python_full_version >= '3.11.5'",
 ]

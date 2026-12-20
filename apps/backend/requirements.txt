@@ -9,4 +9,4 @@ pydantic==2.14.3
 pydantic-core==2.50.4
 # youtube-transcript-api pulls urllib3 through requests; pin the uv.lock version
 # for the same reason.
-urllib3==2.8.0
+urllib3==2.8.1

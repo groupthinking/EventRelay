@@ -1,4 +1,5 @@
 import json
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -112,7 +113,29 @@ class ImageGatePolicyTests(unittest.TestCase):
         constraints = (root / "constraints.txt").read_text()
         dockerfile = (root / "Dockerfile").read_text()
 
-        self.assertIn("urllib3>=2.8.0", constraints)
+        # Keep the runtime image floor, CI lock and independently scanned
+        # backend manifest aligned without making every later floor bump
+        # fail just because the exact prior version string changed.
+        def version_tuple(version):
+            return tuple(map(int, version.split(".")))
+
+        floors = [
+            line for line in constraints.splitlines() if line.startswith("urllib3>=")
+        ]
+        self.assertEqual(len(floors), 1)
+        minimum = version_tuple(floors[0].removeprefix("urllib3>="))
+        self.assertGreaterEqual(minimum, (2, 8, 1))
+        project = tomllib.loads((root / "pyproject.toml").read_text())
+        self.assertIn(floors[0], project["tool"]["uv"]["constraint-dependencies"])
+        packages = tomllib.loads((root / "uv.lock").read_text())["package"]
+        versions = [item["version"] for item in packages if item["name"] == "urllib3"]
+        self.assertEqual(len(versions), 1, "one resolved urllib3 version required")
+        self.assertGreaterEqual(version_tuple(versions[0]), minimum)
+        backend = (root / "apps/backend/requirements.txt").read_text().splitlines()
+        self.assertEqual(
+            [line for line in backend if line.startswith("urllib3==")],
+            [f"urllib3=={versions[0]}"],
+        )
         self.assertIn('"setuptools>=80.10.2"', dockerfile)
         self.assertIn('"wheel>=0.46.2"', dockerfile)
         self.assertIn("npm install --global npm@12.2.2", dockerfile)
