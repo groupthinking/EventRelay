@@ -82,8 +82,10 @@ def _unchanged_requirements_resolution(
     """Prove unchanged, self-contained source; retain the resolver's entire delta.
 
     An unlocked pip scan can choose a newer transitive release at the same
-    source commit. This proof does not establish repeatable Python resolution
-    or waive the dependency-review action's vulnerability/license verdict.
+    source commit. Exact ``==`` pins keep declared packages fixed, but undeclared
+    transitives can still move. This proof does not establish repeatable Python
+    resolution or waive the dependency-review action's vulnerability/license
+    verdict.
     """
 
     def reject(reason: str) -> None:
@@ -137,8 +139,10 @@ def _unchanged_requirements_resolution(
     lines = [re.sub(r"(^|\s+)#.*$", "", line).strip() for line in raw_lines]
     declarations = [line for line in lines if line]
     package_name = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
-    # Includes, constraints, options, extras, markers, pinned ranges and local/
-    # remote references need their own provenance. Never silently exempt them.
+    numeric_version = r"[0-9]+(?:\.[0-9]+)*"
+    pinned_requirement = re.compile(rf"({package_name})==({numeric_version})")
+    # Includes, constraints, options, extras, markers, ranges and local/remote
+    # references need their own provenance. Never silently exempt them.
     # pip treats a line ending in an archive extension as a local file reference
     # even without a "./" prefix (e.g. "demo-1.0-py3-none-any.whl"). Archive
     # contents can change while this blob stays identical, so never accept them.
@@ -146,11 +150,28 @@ def _unchanged_requirements_resolution(
         r".*\.(?:whl|zip|tar|tar\.gz|tgz|tar\.bz2|tbz|tar\.xz|txz|tlz|tar\.lz|tar\.lzma)",
         re.IGNORECASE,
     )
-    if not declarations or not all(
-        re.fullmatch(package_name, line) and not archive_suffix.fullmatch(line)
-        for line in declarations
-    ):
-        reject("source is not self-contained bare unpinned requirements")
+
+    def normalize_name(name: str) -> str:
+        return re.sub(r"[-_.]+", "-", name).lower()
+
+    declared_pins: dict[str, str | None] = {}
+    if not declarations:
+        reject("source is not self-contained bare unpinned or exact pinned requirements")
+    for line in declarations:
+        if archive_suffix.fullmatch(line):
+            reject("source is not self-contained bare unpinned or exact pinned requirements")
+        if re.fullmatch(package_name, line):
+            key, pin = normalize_name(line), None
+        else:
+            match = pinned_requirement.fullmatch(line)
+            if match is None:
+                reject(
+                    "source is not self-contained bare unpinned or exact pinned requirements"
+                )
+            key, pin = normalize_name(match.group(1)), match.group(2)
+        if key in declared_pins:
+            reject("source declares a duplicate package")
+        declared_pins[key] = pin
 
     # Deliberately support numeric release segments only. Epochs, pre/post/dev
     # releases and local labels need explicit parsing before this proof can
@@ -169,7 +190,7 @@ def _unchanged_requirements_resolution(
         ):
             reject("invalid pip resolution row")
         packages.setdefault(name, []).append(change)
-    for rows in packages.values():
+    for name, rows in packages.items():
         if (
             len(rows) != 2
             or {row["change_type"] for row in rows} != {"added", "removed"}
@@ -177,19 +198,35 @@ def _unchanged_requirements_resolution(
             or len({row["scope"] for row in rows}) != 1
         ):
             reject("not a paired version-only resolution change")
+        if declared_pins.get(normalize_name(name)) is not None:
+            reject("direct pinned package changed")
 
+    pinned = any(pin is not None for pin in declared_pins.values())
     return {
         "manifest": manifest,
-        "classification": "unchanged_unlocked_requirements_resolution",
+        "classification": (
+            "unchanged_pinned_requirements_transitive_resolution"
+            if pinned
+            else "unchanged_unlocked_requirements_resolution"
+        ),
         "base_blob_sha": blob_sha,
         "head_blob_sha": blob_sha,
         "content_sha256": hashlib.sha256(content).hexdigest(),
         "declared_packages": declarations,
         "changes": changes,
         "limitation": (
-            "The manifest is not a source change; its unlocked resolver delta is "
-            "retained in full. This does not prove repeatable Python resolution "
-            "or waive any vulnerability/license finding or the review outcome."
+            (
+                "The manifest is not a source change; its direct pins stay fixed "
+                "and undeclared transitive resolver drift is retained in full. "
+                "This does not prove repeatable Python resolution or waive any "
+                "vulnerability/license finding or the review outcome."
+            )
+            if pinned
+            else (
+                "The manifest is not a source change; its unlocked resolver delta is "
+                "retained in full. This does not prove repeatable Python resolution "
+                "or waive any vulnerability/license finding or the review outcome."
+            )
         ),
     }
 

@@ -258,7 +258,7 @@ Google Cloud toolkit for building and deploying production-ready Generative AI a
 2. ✅ **Document Evaluated Resources**
    - Add this evaluation to `.github/RESOURCE_EVALUATION.md`
    - Reference in `.github/copilot-instructions.md`
-   - Update `.github/README.md` with resource links
+   - Update `.github/CONFIGURATION.md` with resource links
 
 ### Future Enhancements
 1. **better-agents** (Q2 2025)
@@ -304,7 +304,7 @@ Google Cloud toolkit for building and deploying production-ready Generative AI a
    - Include Personal Access Token configuration
    - Document usage examples
 
-3. Update `.github/README.md`:
+3. Update `.github/CONFIGURATION.md`:
    - Link to RESOURCE_EVALUATION.md
    - Add "Evaluated Resources" section
    - Document decision rationale
