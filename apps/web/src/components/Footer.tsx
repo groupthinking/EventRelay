@@ -8,6 +8,7 @@ const PRODUCT_LINKS = [
   { label: 'API Docs', href: '/docs/api' },
   { label: 'YouTube to agent tasks', href: '/youtube-to-agent-tasks' },
   { label: 'UVAI vs YouExtractor', href: '/compare/youextractor' },
+  { label: 'MCP YouTube Video Pack', href: '/mcp-youtube-video-pack' },
 ];
 
 const USE_CASES = ['Meeting Notes', 'Conference Talks', 'Tutorials', 'Product Demos', 'Podcasts'];
@@ -24,11 +25,12 @@ export default function Footer({ variant = 'compact' }: FooterProps) {
   if (variant === 'compact') {
     return (
       <footer style={{ borderTop: '1px solid var(--uvai-border)' }} className="py-6">
-        <div className="w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 flex items-center justify-between text-xs" style={{ color: 'var(--uvai-ink-faint)' }}>
+        <div className="w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs" style={{ color: 'var(--uvai-ink-faint)' }}>
           <span>UVAI video intelligence</span>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
             <Link href="/studio" className="transition py-2 px-1 hover:opacity-70">Studio</Link>
             <Link href="/docs/api" className="transition py-2 px-1 hover:opacity-70">API</Link>
+            <Link href="/mcp-youtube-video-pack" className="transition py-2 px-1 hover:opacity-70">MCP</Link>
             <a href="https://github.com/groupthinking/EventRelay" target="_blank" rel="noopener noreferrer" className="transition py-2 px-1 hover:opacity-70">
               GitHub
             </a>

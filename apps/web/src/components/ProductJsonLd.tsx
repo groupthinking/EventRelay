@@ -34,7 +34,9 @@ export function buildProductJsonLd() {
         alternateName: 'Universal Video Action Intelligence',
         url: SITE_URL,
         description:
-          'Turns a public YouTube URL into a hashed Video Pack (transcript, chapters, keyframes) and source-linked tasks with proposed checks. Open source (MIT).',
+          'Turns a public YouTube URL into a hashed Video Pack for developers and coding agents (transcript, chapters, keyframes) and source-linked tasks with proposed checks. Open source (MIT).',
+        disambiguatingDescription:
+          'UVAI at uvai.io is a developer tool that turns a public YouTube URL into a hashed Video Pack for developers and coding agents. It is not an image generator, not an undress or deepfake tool, and it is unrelated to UltraViolet AI (uvai.com), uvai.app, and uvai.dev.',
         applicationCategory: 'DeveloperApplication',
         operatingSystem: 'Web',
         license: `${GITHUB_URL}/blob/main/LICENSE`,

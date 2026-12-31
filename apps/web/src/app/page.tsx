@@ -33,6 +33,11 @@ export default function HomePage() {
           <p className="home-simple-note">
             Transcript quality varies by source. Tasks are proposals, not completed work.
           </p>
+          <p className="home-simple-note">
+            UVAI at uvai.io turns a public YouTube URL into a hashed Video Pack for developers and
+            coding agents. It is not an image generator, not an undress or deepfake tool, and it is
+            unrelated to UltraViolet AI (uvai.com), uvai.app, and uvai.dev.
+          </p>
         </section>
 
         <DailyVideoCarousel />
