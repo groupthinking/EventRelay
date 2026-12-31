@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Keep dependency-review evidence recording when GitHub reports paired transitive pip drift under an unchanged pinned `requirements.txt`. Direct pinned-package changes and unverifiable requirement forms still fail closed. Regression: `tests/unit/test_dependency_review_unlocked_requirements.py`. Closes #3052.
+
 - Opt the web build, lint, tests, type check and app-builder gate into Vercel CI. See [setup background](https://github.com/groupthinking/EventRelay/pull/2555). To verify, run `npm ci` then `npx turbo run build lint test type-check assemble:app-builder --filter=tag:ci --cache=local:` and compare the five tasks with the Vercel run for the pushed SHA. Keep service checks and persistent servers outside this selection.
 
 - Enable the video workspace in production while retaining its dedicated preview. If the release needs rollback, revert the rollout commit and verify the previous layout on UVAI.io. [#3035](https://github.com/groupthinking/EventRelay/issues/3035).
