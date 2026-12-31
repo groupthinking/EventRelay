@@ -304,15 +304,8 @@ export function studioShipEnabled(input: {
 export function studioShipCta(input: {
   canExport: boolean;
   holdReason?: string | null;
-}): { label: 'Ship this'; enabled: boolean; hint: string } {
-  const enabled = studioShipEnabled(input);
-  return {
-    label: 'Ship this',
-    enabled,
-    hint: enabled
-      ? 'Download the Video Pack ZIP. Named tools UVAI cannot run can be skipped — they are not a production hold.'
-      : 'Run analysis first so there is a pack to ship.',
-  };
+}): { enabled: boolean } {
+  return { enabled: studioShipEnabled(input) };
 }
 
 export function studioInvalidHandoffMessage(raw: string): string {

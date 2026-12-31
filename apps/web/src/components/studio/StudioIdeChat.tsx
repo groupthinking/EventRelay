@@ -32,6 +32,9 @@ type ChatMessage = {
   content: string;
 };
 
+import StudioBrowserChecklist from './StudioBrowserChecklist';
+import type { AppBuilderSopStep } from '@/lib/emit-app-builder-sandbox';
+
 export type StudioIdeChatProps = {
   videoId: string | null;
   packId: string | null;
@@ -45,6 +48,8 @@ export type StudioIdeChatProps = {
   quoteSignal?: { text: string; timestampSec?: number; nonce: number } | null;
   /** A quick action prompt to send immediately (consumed once per nonce). */
   quickActionSignal?: { prompt: string; nonce: number } | null;
+  checklistPlan?: { steps: number; approved: boolean; approve: () => void; run: () => void;
+    browser?: { steps: readonly AppBuilderSopStep[]; sourceKey: string }; };
   artifactStreamInputs?: {
     busy: boolean;
     stageId: StudioTranscriptStageId;
@@ -407,6 +412,7 @@ export default function StudioIdeChat({
   onSeek,
   quoteSignal,
   quickActionSignal,
+  checklistPlan,
   artifactStreamInputs,
 }: StudioIdeChatProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -680,7 +686,7 @@ export default function StudioIdeChat({
   const statusPillLabel = isExtracting
     ? 'Extracting'
     : packId
-      ? 'Pack ready'
+      ? 'Ready to chat'
       : videoId
         ? 'Video loaded'
         : 'Idle';
@@ -695,7 +701,7 @@ export default function StudioIdeChat({
 
   return (
     <section
-      aria-label="Pack chat"
+      aria-label="Chat about the video"
       data-testid="studio-ide-chat"
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[var(--uvai-bg)]"
     >
@@ -744,6 +750,28 @@ export default function StudioIdeChat({
         </div>
       </header>
 
+      {checklistPlan ? (
+        <section aria-label="Build a checklist" className="uvai-card mx-3 my-2 flex shrink-0 flex-col gap-2 p-3">
+          <div>
+            <h2 className="text-sm font-semibold">Build an interactive checklist</h2>
+            <p className="text-xs text-[var(--uvai-ink-soft)]">
+              Use {checklistPlan.steps} video-derived steps. Check off progress and keep it on reload.
+            </p>
+          </div>
+          {checklistPlan.approved ? (
+            checklistPlan.browser ? (
+              <StudioBrowserChecklist {...checklistPlan.browser} onSeek={onSeek} />
+            ) : (
+              <button type="button" className="uvai-btn self-start" onClick={checklistPlan.run}>Run in browser</button>
+            )
+          ) : (
+            <button type="button" className="uvai-btn self-start" onClick={checklistPlan.approve}>
+              Use this checklist plan
+            </button>
+          )}
+        </section>
+      ) : null}
+
       {/* Full-Height Message Stream */}
       <div
         ref={messagesRef}
@@ -769,7 +797,7 @@ export default function StudioIdeChat({
               </h2>
               <p className="text-xs leading-relaxed text-[var(--uvai-ink-soft)]">
                 {canChat
-                  ? 'Grounded in the pack — transcript, chapters, events, tools, and spec. No invented answers.'
+                  ? 'Answers use evidence from the video, including its transcript and timestamps.'
                   : onSubmitUrl
                     ? 'Paste any YouTube URL below (or in the top bar) to extract tasks, code, specs, and interactive Q&A.'
                     : 'Paste a YouTube URL above and hit Analyze.'}
@@ -860,7 +888,7 @@ export default function StudioIdeChat({
             onKeyDown={handleComposerKeyDown}
             placeholder={
               isExtracting
-                ? 'Extracting video pack…'
+                ? 'Analyzing video…'
                 : canChat
                   ? onSubmitUrl ? 'Ask a question or paste a URL…' : 'Ask about this video…'
                   : canSubmitUrlInChat

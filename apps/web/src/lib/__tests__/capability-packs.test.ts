@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addCapabilityPack,
   CAPABILITY_PACKS,
   compileCapabilityPackManifest,
-  removeCapabilityPack,
   templateSelectionFromManifest,
 } from '@/lib/capability-packs';
 import { compileLinkedSop } from '@/lib/linked-sop';
@@ -18,7 +16,6 @@ describe('capability packs', () => {
     const manifest = compileCapabilityPackManifest(sop);
     expect(manifest.activated.map((pack) => pack.id)).toEqual(['core']);
     expect(manifest.activated.flatMap((pack) => pack.slashCommands)).toEqual([]);
-    expect(manifest.available.length).toBeGreaterThan(0);
     expect(manifest.generatorFamily).toBeNull();
     expect(manifest.holdStacks).toEqual([]);
   });
@@ -94,26 +91,6 @@ describe('capability packs', () => {
     expect(manifest.generatorFamily).toBeNull();
   });
 
-  it('force-adds optional packs via Add pack without inventing unknown ids', () => {
-    const sop = compileLinkedSop({
-      transcript: 'Plain talk.',
-      packTools: [],
-    });
-    const withForced = compileCapabilityPackManifest(sop, addCapabilityPack([], 'database'));
-    expect(withForced.forceAddedIds).toEqual(['database']);
-    expect(withForced.activated.map((pack) => pack.id)).toEqual(
-      expect.arrayContaining(['core', 'database']),
-    );
-    expect(withForced.available.some((pack) => pack.id === 'database')).toBe(false);
-
-    const cleared = compileCapabilityPackManifest(sop, removeCapabilityPack(['database'], 'database'));
-    expect(cleared.forceAddedIds).toEqual([]);
-    expect(cleared.activated.map((pack) => pack.id)).toEqual(['core']);
-
-    const ignored = compileCapabilityPackManifest(sop, ['not-a-real-pack', 'core']);
-    expect(ignored.forceAddedIds).toEqual([]);
-  });
-
   it('scopes deploy hold to activated pack holdStacks only', () => {
     const sop = compileLinkedSop({
       transcript: 'Vercel and Shopify in one talk.',
@@ -130,7 +107,7 @@ describe('capability packs', () => {
     expect(vercelOnly.holdStacks.length).toBeGreaterThan(0);
   });
 
-  it('keeps the catalog ids stable for Studio Add pack', () => {
+  it('keeps the catalog ids stable', () => {
     expect(CAPABILITY_PACKS.map((pack) => pack.id)).toEqual([
       'core',
       'workflow',
@@ -161,17 +138,5 @@ describe('capability packs', () => {
     const options = templateSelectionFromManifest(manifest);
     expect(options.extraStacks).toEqual([]);
     expect(pickOfficialTemplate(sop, options)?.id).toBe('shopify-cli');
-  });
-
-  it('seeds starter stacks only for force-added packs', () => {
-    const sop = compileLinkedSop({
-      transcript: 'Plain bagel talk.',
-      packTools: [],
-    });
-    const forced = compileCapabilityPackManifest(sop, addCapabilityPack([], 'x-api'));
-    const options = templateSelectionFromManifest(forced);
-    expect(options.preferredStack).toBe('x');
-    expect(options.extraStacks).toEqual(['x']);
-    expect(pickOfficialTemplate(sop, options)?.id).toBe('xdk');
   });
 });

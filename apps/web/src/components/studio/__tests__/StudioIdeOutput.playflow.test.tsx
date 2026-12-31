@@ -98,7 +98,7 @@ describe('StudioIdeOutput playflow', () => {
     const iframe = screen.getByTestId('studio-ide-preview-iframe') as HTMLIFrameElement;
     expect(iframe.getAttribute('src')).toBe('/d/auJzb1D-fag');
     const openLink = screen.getByTestId('studio-ide-preview-open-tab') as HTMLAnchorElement;
-    expect(openLink.textContent).toMatch(/Open hosted pack/);
+    expect(openLink.textContent).toMatch(/Open video analysis/);
     expect(openLink.getAttribute('href')).toBe('/d/auJzb1D-fag');
     expect(screen.queryByTestId('studio-ide-preview-build-cta')).toBeNull();
     expect(screen.queryByTestId('studio-ide-preview-verify')).toBeNull();
@@ -131,7 +131,7 @@ describe('StudioIdeOutput playflow', () => {
     );
 
     expect(screen.queryByTestId('studio-ide-preview-build-cta')).toBeNull();
-    expect(screen.getByTestId('studio-ide-output-preview').textContent).toMatch(/hosted pack/i);
+    expect(screen.getByTestId('studio-ide-output-preview').textContent).toMatch(/video analysis preview/i);
     expect(screen.queryByText(/Build live/i)).toBeNull();
   });
 

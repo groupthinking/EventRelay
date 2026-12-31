@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
+import { videoWorkspace } from '@/lib/video-workspace';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import HomePasteForm from '@/components/home/HomePasteForm';
+import ProductJsonLd from '@/components/ProductJsonLd';
 import DailyVideoCarousel from '@/components/home/DailyVideoCarousel';
 import '@/styles/home-simple.css';
 
@@ -18,19 +19,17 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
-      <Nav />
+      <ProductJsonLd />
+      <Nav showContrastToggle={false} />
       <main className="home-simple">
         <section className="home-simple-hero" aria-labelledby="home-heading">
           <p className="uvai-label">Watch less. Put more into practice.</p>
-          <h1 id="home-heading">Turn YouTube into<br />your next steps.</h1>
+          <h1 id="home-heading">Turn YouTube into{videoWorkspace ? ' ' : <br />}your next steps.</h1>
           <p className="home-simple-intro">
             Get a task list from a tutorial. Check it against the video.
             Export what you want to build.
           </p>
           <HomePasteForm />
-          <Link href="/studio?sample=1" className="home-sample-link">
-            Try a real sample <ArrowRight size={16} aria-hidden="true" />
-          </Link>
           <p className="home-simple-note">
             Transcript quality varies by source. Tasks are proposals, not completed work.
           </p>
@@ -38,7 +37,7 @@ export default function HomePage() {
 
         <DailyVideoCarousel />
 
-        <figure className="home-output-preview" aria-label="Studio sample output">
+        {!videoWorkspace && <figure className="home-output-preview" aria-label="Studio sample output">
           <div className="home-preview-heading">
             <span>One video. A clear place to start.</span>
             <span className="home-preview-label">Actual Studio capture</span>
@@ -57,7 +56,7 @@ export default function HomePage() {
             A real, cached sample — not a live extraction or a verified build.
             Open it to inspect the source and transcript.
           </figcaption>
-        </figure>
+        </figure>}
         <p className="home-simple-footnote">
           Review first. Build when you&apos;re ready. No guaranteed production outcome.
           {' '}<Link href="/pricing">Plans and pricing</Link>

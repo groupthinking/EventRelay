@@ -1,7 +1,8 @@
 'use client';
 
 import { FormEvent, useState } from 'react';
-import { ArrowRight, Link2 } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, Link2, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { submitHomePaste } from '@/lib/studio-handoff';
 
@@ -50,6 +51,16 @@ export default function HomePasteForm() {
           aria-describedby={helpId}
           className="uvai-input min-w-0 flex-1 font-mono text-sm"
         />
+        <Link
+          href="/studio?sample=1"
+          className="home-sample-link"
+          data-testid="home-try-sample"
+          title="Try a cached real pack — no sign-in"
+        >
+          <Sparkles size={16} aria-hidden="true" />
+          <span>Try a sample</span>
+          <span className="sr-only"> — cached real pack, no sign-in</span>
+        </Link>
         <button
           type="submit"
           className="uvai-btn uvai-btn-primary"

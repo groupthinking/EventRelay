@@ -35,6 +35,9 @@ describe('DailyVideoCarousel', () => {
     const home = readFileSync(join(process.cwd(), 'src/app/page.tsx'), 'utf8');
     expect(home).toContain("import DailyVideoCarousel from '@/components/home/DailyVideoCarousel'");
     expect(home).toContain('<DailyVideoCarousel />');
+    expect(home).toContain('<Nav showContrastToggle={false} />');
+    expect(home).not.toContain('UVAI builds a hashed Video Pack in front of you');
+    expect(home).not.toContain('Transcript quality varies by source. Checks stay proposed until they run.');
   });
 
   it('loads only one privacy-enhanced embed after an explicit play action', () => {
@@ -76,4 +79,17 @@ describe('DailyVideoCarousel', () => {
     expect(screen.getByText(/Some sources are temporarily unavailable/)).toBeTruthy();
     expect(screen.getByText('Feed refresh delayed')).toBeTruthy();
   });
+});
+
+it('filters the library, stops the hidden player and links the selected source to Studio', () => {
+  render(<DailyVideoCarousel library />);
+  fireEvent.click(screen.getByRole('button', { name: 'Play Latest AI video' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Tech' }));
+  expect(document.querySelector('iframe')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Analyze in Studio' }).getAttribute('href')).toBe(
+    '/studio?video=' + encodeURIComponent('https://www.youtube.com/watch?v=auJzb1D-fag'),
+  );
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'missing' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getAllByRole('link', { name: 'Analyze in Studio' })).toHaveLength(2);
 });

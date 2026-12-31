@@ -11,6 +11,17 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Enable the video workspace in production while retaining its dedicated preview. If the release needs rollback, revert the rollout commit and verify the previous layout on UVAI.io. [#3035](https://github.com/groupthinking/EventRelay/issues/3035).
+
+- Bring the [video redesign](https://github.com/groupthinking/EventRelay/pull/3009) into an isolated preview with searchable Discover, Focus and Split layouts, and repeatable [local source checks](docs/video-workspace-preview.md). Keep production on its current layout. [PR #3030](https://github.com/groupthinking/EventRelay/pull/3030) also limits browser checks to compiled files and decodes captions once.
+
+- Add an explicitly opted-in Vercel Toolbar (`?vercel-toolbar=1`) and permit its documented CSP origins without changing normal visitor injection. SOP and regression checks: [Vercel Toolbar](docs/vercel-toolbar.md).
+
+- Reconcile the preview-auth branch with the canonical Home/Studio shell from #2944 while retaining the carousel, inline sample action, homepage contrast preference, and development auth loader (#1058). The loader treats canonical and legacy Google credential names as equivalent so root defaults cannot override an app-local or injected alias. Regression procedure: run the HomePasteForm, DailyVideoCarousel, Nav.template, site-shell-collapse, home-sell-surface, auth-paths, and load-development-auth-env tests; verify the sample link stays inside the Home URL bar and retired onramp files remain absent.
+
+- Studio checklist progress renders as a React list under the same `uvai:browser-checklist:v1:` key. The unused Add-pack force-add path and the unused Ship hint are gone. Related: #2328.
+- Studio can run a reviewed, video-derived checklist in the browser, with local progress and timestamp links. ZIP download remains separate. See [browser checklist verification](docs/studio-browser-checklist-verification.md); local browser fixture: `vp:v0:auJzb1D-fag`.
+
 - Restore hybrid-D `StudioIdeShell` on `/studio` (VIDEO·AGENTS·TOOLS·FILES·CANVAS·CODE activity rail + Stage). #2944’s source-to-tasks shell regressed the standing studio charter; marketing `/` stays HomePasteForm. Related: #2958.
 - Bound the PR iteration loop's workflow-run scan to the last seven days. Related: #2751.
 - Video Pack lookups now report noncanonical durable source identities as conflicts; pack POSTs return 409 without metering or replacing the stored row. Related: #2379.
@@ -27,6 +38,24 @@ versioning aims for [SemVer](https://semver.org/).
 - Studio Agents chat shows Cut 3 pack-forming artifact stream (skeletal → real extract stages → settled architecture/artifacts/stack preview). No mock pack content; fixture `auJzb1D-fag`. Related: #2862.
 - Studio event display reads pack `events[]` through one parser. The unused display count, sample-events wrapper, and lib task note are gone. Related: #2328.
 - Studio stage shell keeps one activity mode and derives the mobile pane from it. The second pane state, unused controlled props, and the `[hidden]` `!important` overrides are gone. Related: #2328.
+
+### 2026-12-10: Preview authentication configuration
+
+Related: [Google sign-in hardening #1058](https://github.com/groupthinking/EventRelay/issues/1058).
+
+#### Fixed
+
+- Load an explicit authentication-only allowlist from the monorepo root `.env.development.local` before Next configures `apps/web`. App-local and injected values retain precedence; production, tests, unrelated service credentials, and auth-bypass flags are excluded.
+- Provision the approved existing Google OAuth client in Development and Preview without changing Production or either environment's session secret. Credential values remain outside Git.
+- Cover HTTPS preview session verification and rejection of a cookie signed with a different environment secret.
+
+#### Regression SOP
+
+- Confirm Google client ID/secret and an environment-specific `NEXTAUTH_SECRET` are configured in the intended Vercel environment; never copy the production session secret or enable an authentication bypass.
+- Set the sandbox's ignored `apps/web/.env.development.local` `NEXTAUTH_URL` to its exact HTTPS preview origin, not production or localhost. For a deployed preview, use the deployed origin or NextAuth's `VERCEL_URL` inference. Keep ephemeral sandbox URLs out of shared project settings and Git.
+- In the Google OAuth client's authorized redirect URIs, register the exact preview origin plus `/api/auth/callback/google`. Google does not accept wildcard callback URLs. A `redirect_uri_mismatch` requires this provider-side change; do not treat a successful Google handoff as completed authentication.
+- Run the six auth suites (`test-env-isolation`, `auth-config-source`, `auth-jwt`, `auth-paths`, `proxy-auth-gate`, and `e2e-preview-auth`) with Vitest, plus the web app type check and ESLint on changed tests.
+- Verify `/api/auth/providers` advertises that callback, unauthenticated and invalid-session requests to `/api/agents/dispatch` return 401, and `/api/auth/session` remains reachable without disclosing a user. Record login through Google and back to the preview with a real authorized user; the final OAuth round trip remains unverified until Google accepts the callback.
 
 ### 2026-11-24: Long Video Packs use one agentic Gemini call
 

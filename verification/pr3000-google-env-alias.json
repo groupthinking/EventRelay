@@ -1,0 +1,27 @@
+{
+  "auth environment regression": [
+    "npm",
+    "exec",
+    "--workspace",
+    "apps/web",
+    "--",
+    "vitest",
+    "run",
+    "src/__tests__/test-env-isolation.test.ts",
+    "src/lib/__tests__/auth-config-source.test.ts",
+    "src/lib/__tests__/auth-paths.test.ts"
+  ],
+  "web type check": ["npm", "run", "type-check", "--workspace", "apps/web"],
+  "changed-file lint": [
+    "npm",
+    "exec",
+    "--workspace",
+    "apps/web",
+    "--",
+    "eslint",
+    "scripts/load-development-auth-env.cjs",
+    "src/__tests__/test-env-isolation.test.ts"
+  ],
+  "loader syntax": ["node", "--check", "apps/web/scripts/load-development-auth-env.cjs"],
+  "diff integrity": ["git", "diff", "--check"]
+}

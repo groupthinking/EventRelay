@@ -6,6 +6,10 @@ import './globals.css';
 import '@/styles/openai-template.css';
 import { StructuredData } from '@/components/StructuredData';
 import { AuthSessionProvider } from '@/components/AuthSessionProvider';
+import { DeploymentToolbar } from '@/components/DeploymentToolbar';
+import VideoWorkspace from '@/components/VideoWorkspace';
+import { videoWorkspace } from '@/lib/video-workspace';
+import { Suspense } from 'react';
 
 const inter = localFont({
   src: './fonts/InterVariable.woff2',
@@ -98,8 +102,13 @@ export default function RootLayout({
         <div className="relative z-10">
           {/* Keep JSON-LD away from preview scripts injected into the head. */}
           <StructuredData />
-          <AuthSessionProvider>{children}</AuthSessionProvider>
+          <AuthSessionProvider>
+            {videoWorkspace ? <VideoWorkspace>{children}</VideoWorkspace> : children}
+          </AuthSessionProvider>
         </div>
+        <Suspense fallback={null}>
+          <DeploymentToolbar />
+        </Suspense>
         {shouldLoadAnalytics && <Analytics />}
         {shouldLoadAnalytics && <SpeedInsights />}
       </body>

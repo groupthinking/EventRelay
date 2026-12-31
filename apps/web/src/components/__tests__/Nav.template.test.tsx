@@ -29,6 +29,14 @@ beforeEach(() => {
 });
 
 describe('Nav template routing semantics', () => {
+  it('can omit only the onramp contrast control without removing theme switching', () => {
+    usePathnameMock.mockReturnValue('/');
+    render(<Nav showContrastToggle={false} />);
+    expect(screen.queryByRole('button', { name: 'High Contrast' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
   it('marks Pricing as current on desktop and in expanded mobile menu', () => {
     usePathnameMock.mockReturnValue('/pricing');
     render(<Nav />);
