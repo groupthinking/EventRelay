@@ -52,6 +52,19 @@ export async function deliver(url, httpAgent) {
 }
 `;
 
+// world-vercel 5.13.2 no longer awaits fetch inline. It assigns the pending
+// promise and races it against a headers deadline further down.
+const UTILS_5_13_FIXTURE = `import { getDispatcher } from './http-client.js';
+export async function makeRequest(url, config) {
+  const undiciRequest = new Request(url);
+  const undiciDispatcher = getDispatcher(config);
+  const pending = fetch(undiciRequest, {
+    dispatcher: undiciDispatcher,
+  });
+  return await Promise.race([pending]);
+}
+`;
+
 describe('patch-world-vercel-undici-fetch (issue #1538)', () => {
   it('externalizes undici and world-vercel so webpack cannot split them', () => {
     const config = fs.readFileSync(
@@ -114,6 +127,19 @@ describe('patch-world-vercel-undici-fetch (issue #1538)', () => {
     expect(src).not.toContain('dispatcher');
   });
 
+  it('strips the 5.13.2 undici dispatcher from the pending fetch call', () => {
+    const { src, result } = patchSource(UTILS_5_13_FIXTURE);
+    expect(result).toBe('patched');
+    expect(src).toContain('fetch(undiciRequest, {');
+    expect(src).not.toContain('undiciFetch');
+    expect(src).not.toMatch(/dispatcher:\s*undiciDispatcher/);
+    expect(src).not.toMatch(/dispatcher:\s*getDispatcher/);
+
+    const twice = patchSource(src);
+    expect(twice.result).toBe('already-patched');
+    expect(twice.src).toBe(src);
+  });
+
   it('is idempotent', () => {
     const once = patchSource(FIXTURE);
     const twice = patchSource(once.src);
@@ -162,10 +188,13 @@ describe('patch-world-vercel-undici-fetch (issue #1538)', () => {
       path.join(localRoot as string, 'dist', 'queue.js'),
       'utf8',
     );
-    expect(utils).toContain('await fetch(');
     // world-vercel 4.x awaited `fetch(` inline; 5.x issues `fetch(url, {...})`
-    // from instrumentedFetch and awaits the pending promise further down. Either
-    // way the call must stay on global/Next fetch (not undici's).
+    // from instrumentedFetch and awaits the pending promise further down.
+    // 5.13.2 utils.js uses `fetch(undiciRequest, {...})` the same way. Either
+    // form must stay on global/Next fetch (not undici's).
+    expect(
+      utils.includes('await fetch(') || utils.includes('fetch(undiciRequest'),
+    ).toBe(true);
     expect(httpCore).toMatch(/\bfetch\(url,/);
     expect(httpCore).not.toContain('undiciFetch');
     expect(utils).not.toContain('undiciFetch');
