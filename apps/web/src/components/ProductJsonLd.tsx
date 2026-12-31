@@ -35,6 +35,8 @@ export function buildProductJsonLd() {
         url: SITE_URL,
         description:
           'Turns a public YouTube URL into a hashed Video Pack (transcript, chapters, keyframes) and source-linked tasks with proposed checks. Open source (MIT).',
+        disambiguatingDescription:
+          'Developer tool that turns YouTube tutorials into tasks. Not an image generator, not an undress or deepfake tool, and not affiliated with UltraViolet AI (uvai.com).',
         applicationCategory: 'DeveloperApplication',
         operatingSystem: 'Web',
         license: `${GITHUB_URL}/blob/main/LICENSE`,

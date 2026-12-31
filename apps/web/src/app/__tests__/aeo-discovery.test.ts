@@ -11,11 +11,24 @@ import {
 } from '@/lib/billing/checkout-config';
 
 const llmsTxt = readFileSync(join(process.cwd(), 'public', 'llms.txt'), 'utf8');
+const homePage = readFileSync(join(process.cwd(), 'src', 'app', 'page.tsx'), 'utf8');
+const rootReadme = readFileSync(join(process.cwd(), '..', '..', 'README.md'), 'utf8');
 
 describe('sitemap', () => {
   it('lists the public routes that exist as pages', () => {
     const urls = sitemap().map((entry) => entry.url);
-    for (const path of ['', '/studio', '/projects', '/pricing', '/docs/api', '/privacy', '/terms']) {
+    for (const path of [
+      '',
+      '/studio',
+      '/projects',
+      '/pricing',
+      '/docs/api',
+      '/privacy',
+      '/terms',
+      '/youtube-to-agent-tasks',
+      '/compare/youextractor',
+      '/mcp-youtube-video-pack',
+    ]) {
       expect(urls).toContain(`https://uvai.io${path}`);
     }
     expect(urls).toHaveLength(SITEMAP_ROUTES.length);
@@ -40,6 +53,18 @@ describe('product JSON-LD', () => {
       (WORKFLOW_PRO_ANNUAL_CENTS / 100).toFixed(2),
     ]);
     expect(graph.some((node) => node['@type'] === 'Organization')).toBe(true);
+  });
+
+  it('disambiguates UVAI from image generators and other UVAI products', () => {
+    const graph = buildProductJsonLd()['@graph'];
+    const software = graph.find((node) => node['@type'] === 'SoftwareApplication') as {
+      disambiguatingDescription?: string;
+    };
+    expect(software.disambiguatingDescription).toBeDefined();
+    expect(software.disambiguatingDescription).toMatch(/YouTube/i);
+    expect(software.disambiguatingDescription).toMatch(/not an image generator/i);
+    expect(software.disambiguatingDescription).toMatch(/undress or deepfake/i);
+    expect(software.disambiguatingDescription).toMatch(/UltraViolet AI \(uvai\.com\)/);
   });
 
   it('escapes script-breaking characters without changing JSON values', () => {
@@ -74,7 +99,20 @@ describe('llms.txt', () => {
   it('defines UVAI and disambiguates it from the other UVAI tool', () => {
     expect(llmsTxt.startsWith('# UVAI')).toBe(true);
     expect(llmsTxt).toContain('Universal Video Action Intelligence');
-    expect(llmsTxt).toMatch(/not the "UVAI" video-variation tool/);
+    expect(llmsTxt).toMatch(/developer tool that turns a public YouTube URL into a hashed Video Pack/i);
+    expect(llmsTxt).toMatch(/not an image generator/i);
+    expect(llmsTxt).toMatch(/not an undress or deepfake tool/i);
+    expect(llmsTxt).toMatch(/UltraViolet AI \(uvai\.com, AI agents for banks\)/);
+    expect(llmsTxt).toMatch(/"UVAI" video-variation tool at uvai\.app/);
+    expect(llmsTxt).toMatch(/uvai\.dev \(an AI API gateway\)/);
+  });
+
+  it('links the MCP YouTube Video Pack page under MCP', () => {
+    const mcpSection = llmsTxt.split('## MCP')[1]?.split('## ')[0] ?? '';
+    expect(mcpSection).toContain('https://uvai.io/mcp-youtube-video-pack');
+    expect(mcpSection).toContain('https://uvai.io/api/mcp');
+    expect(mcpSection).toContain('video_pack_create');
+    expect(mcpSection).toContain('video_pack_read');
   });
 
   it('quotes the same Workflow Pro prices as billing', () => {
@@ -89,5 +127,23 @@ describe('llms.txt', () => {
     for (const path of internal) {
       expect(SITEMAP_ROUTES as readonly string[]).toContain(path);
     }
+  });
+});
+
+describe('UVAI identity copy', () => {
+  it('states the homepage disambiguation near the hero', () => {
+    expect(homePage).toMatch(/not an image generator/i);
+    expect(homePage).toMatch(/undress or deepfake/i);
+    expect(homePage).toMatch(/UltraViolet AI \(uvai\.com\)/);
+    expect(homePage).toContain('uvai.app');
+    expect(homePage).toContain('uvai.dev');
+  });
+
+  it('opens the root README with a concise identity line', () => {
+    const top = rootReadme.split('\n').slice(0, 12).join('\n');
+    expect(top).toMatch(/uvai\.io/);
+    expect(top).toMatch(/not an image generator/i);
+    expect(top).toMatch(/undress or deepfake/i);
+    expect(top).toMatch(/UltraViolet AI \(uvai\.com\)/);
   });
 });

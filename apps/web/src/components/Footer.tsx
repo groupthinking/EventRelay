@@ -8,6 +8,7 @@ const PRODUCT_LINKS = [
   { label: 'API Docs', href: '/docs/api' },
   { label: 'YouTube to agent tasks', href: '/youtube-to-agent-tasks' },
   { label: 'UVAI vs YouExtractor', href: '/compare/youextractor' },
+  { label: 'MCP YouTube Video Pack', href: '/mcp-youtube-video-pack' },
 ];
 
 const USE_CASES = ['Meeting Notes', 'Conference Talks', 'Tutorials', 'Product Demos', 'Podcasts'];

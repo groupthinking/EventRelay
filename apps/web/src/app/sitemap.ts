@@ -11,6 +11,7 @@ export const SITEMAP_ROUTES = [
   '/terms',
   '/youtube-to-agent-tasks',
   '/compare/youextractor',
+  '/mcp-youtube-video-pack',
 ] as const;
 
 export default function sitemap(): MetadataRoute.Sitemap {
