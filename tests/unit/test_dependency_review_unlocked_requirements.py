@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -179,7 +180,10 @@ def test_unchanged_unlocked_pip_resolution_keeps_all_rows_and_review_verdict(
         "-r other.txt\n",
         "--requirement other.txt\n",
         "-c constraints.txt\n",
-        "torch==9.0\n",
+        "torch===9.0\n",
+        "torch==9.0rc1\n",
+        "torch == 9.0\n",
+        "torch==9.0, <10\n",
         "torch>=9\n",
         "torch[extra]\n",
         "-e .\n",
@@ -307,6 +311,160 @@ def test_only_explicit_numeric_release_versions_are_supported(
     assert not (tmp_path / "evidence").exists()
 
 
+PINNED_BACKEND_REQUIREMENTS = (
+    Path(__file__).resolve().parents[2] / "apps/backend/requirements.txt"
+).read_text()
+
+
+def _pip_version_pair(manifest, name, removed, added):
+    return [
+        {
+            "change_type": "added",
+            "manifest": manifest,
+            "ecosystem": "pip",
+            "name": name,
+            "version": added,
+            "package_url": f"pkg:pypi/{name}@{added}",
+            "license": "MIT",
+            "source_repository_url": None,
+            "scope": "runtime",
+            "vulnerabilities": [],
+        },
+        {
+            "change_type": "removed",
+            "manifest": manifest,
+            "ecosystem": "pip",
+            "name": name,
+            "version": removed,
+            "package_url": f"pkg:pypi/{name}",
+            "license": "MIT",
+            "source_repository_url": None,
+            "scope": "runtime",
+            "vulnerabilities": [],
+        },
+    ]
+
+
+def _rewrite_unchanged_manifest(comparison, content):
+    repo, manifest, git, env, npm_rows = comparison
+    for side in ("BASE_SHA", "HEAD_SHA"):
+        git("checkout", "--detach", env[side])
+        manifest.write_text(content)
+        git("add", ".")
+        git("commit", "-qm", "rewrite requirements")
+        env[side] = git("rev-parse", "HEAD")
+    return npm_rows
+
+
+def test_unchanged_pinned_requirements_keep_transitive_resolution_rows(
+    comparison, tmp_path
+):
+    npm_rows = _rewrite_unchanged_manifest(comparison, PINNED_BACKEND_REQUIREMENTS)
+    pip_rows = (
+        _pip_version_pair(MANIFEST, "starlette", "1.11.1", "1.11.2")
+        + _pip_version_pair(MANIFEST, "annotated-types", "0.8.0", "0.9.0")
+        + _pip_version_pair(MANIFEST, "anyio", "4.16.0", "4.17.0")
+    )
+    result, raw = record(
+        comparison,
+        tmp_path / "evidence",
+        npm_rows + pip_rows,
+        changed_files={"package-lock.json"},
+    )
+    (proof,) = result["unchanged_requirements_resolutions"]
+    assert proof["manifest"] == MANIFEST
+    assert proof["classification"] == (
+        "unchanged_pinned_requirements_transitive_resolution"
+    )
+    declared = [
+        line.split("#", 1)[0].strip()
+        for line in PINNED_BACKEND_REQUIREMENTS.splitlines()
+        if line.split("#", 1)[0].strip()
+    ]
+    assert declared
+    assert all("==" in item and item.count("=") == 2 for item in declared)
+    assert proof["declared_packages"] == declared
+    assert proof["changes"] == pip_rows
+    assert (tmp_path / "evidence" / "dependency-diff.json").read_bytes() == raw
+    assert "direct pins stay fixed" in proof["limitation"]
+
+
+@pytest.mark.parametrize(
+    "name,removed,added",
+    [
+        ("fastapi", "0.141.1", "0.141.2"),
+        ("FastAPI", "0.141.1", "0.142.0"),
+        ("youtube_transcript_api", "1.2.4", "1.2.5"),
+        ("pydantic", "2.14.3", "2.14.4"),
+    ],
+)
+def test_unchanged_pinned_requirements_reject_direct_package_drift(
+    comparison, tmp_path, name, removed, added
+):
+    npm_rows = _rewrite_unchanged_manifest(comparison, PINNED_BACKEND_REQUIREMENTS)
+    with pytest.raises(ValueError, match="direct pinned package"):
+        record(
+            comparison,
+            tmp_path / "evidence",
+            npm_rows + _pip_version_pair(MANIFEST, name, removed, added),
+            changed_files={"package-lock.json"},
+        )
+    assert not (tmp_path / "evidence").exists()
+
+
+def test_unchanged_pinned_requirements_reject_added_direct_package(
+    comparison, tmp_path
+):
+    npm_rows = _rewrite_unchanged_manifest(comparison, PINNED_BACKEND_REQUIREMENTS)
+    added = _pip_version_pair(MANIFEST, "fastapi", "0.141.1", "0.141.2")[0]
+    with pytest.raises(ValueError, match="unchanged manifest"):
+        record(
+            comparison,
+            tmp_path / "evidence",
+            npm_rows + [added],
+            changed_files={"package-lock.json"},
+        )
+    assert not (tmp_path / "evidence").exists()
+
+
+def test_mixed_requirements_allow_unpinned_direct_drift_but_not_pinned_drift(
+    comparison, tmp_path
+):
+    npm_rows = _rewrite_unchanged_manifest(comparison, "torch\nrequests==2.32.0\n")
+    torch_rows = _pip_version_pair(MANIFEST, "torch", "2.5.0", "2.5.1")
+    result, _ = record(
+        comparison,
+        tmp_path / "unpinned-direct",
+        npm_rows + torch_rows,
+        changed_files={"package-lock.json"},
+    )
+    (proof,) = result["unchanged_requirements_resolutions"]
+    assert proof["declared_packages"] == ["torch", "requests==2.32.0"]
+    assert proof["changes"] == torch_rows
+    with pytest.raises(ValueError, match="direct pinned package"):
+        record(
+            comparison,
+            tmp_path / "pinned-direct",
+            npm_rows + _pip_version_pair(MANIFEST, "requests", "2.32.0", "2.32.1"),
+            changed_files={"package-lock.json"},
+        )
+    assert not (tmp_path / "pinned-direct").exists()
+
+
+def test_duplicate_normalized_requirement_names_fail_closed(comparison, tmp_path):
+    npm_rows = _rewrite_unchanged_manifest(
+        comparison, "fastapi==0.141.1\nFastAPI==0.141.1\n"
+    )
+    with pytest.raises(ValueError, match="duplicate package"):
+        record(
+            comparison,
+            tmp_path / "evidence",
+            npm_rows + PIP_ROWS,
+            changed_files={"package-lock.json"},
+        )
+    assert not (tmp_path / "evidence").exists()
+
+
 def test_only_whitespace_delimited_requirement_comments_are_removed(
     comparison, tmp_path
 ):
@@ -326,3 +484,21 @@ def test_only_whitespace_delimited_requirement_comments_are_removed(
     )
     (proof,) = result["unchanged_requirements_resolutions"]
     assert proof["declared_packages"] == ["torch", "requests"]
+
+
+def test_exact_pinned_requirement_allows_undeclared_transitive_drift(
+    comparison, tmp_path
+):
+    npm_rows = _rewrite_unchanged_manifest(comparison, "torch==9.0\n")
+    result, _ = record(
+        comparison,
+        tmp_path / "evidence",
+        npm_rows + PIP_ROWS,
+        changed_files={"package-lock.json"},
+    )
+    (proof,) = result["unchanged_requirements_resolutions"]
+    assert proof["declared_packages"] == ["torch==9.0"]
+    assert proof["classification"] == (
+        "unchanged_pinned_requirements_transitive_resolution"
+    )
+    assert proof["changes"] == PIP_ROWS
