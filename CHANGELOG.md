@@ -11,6 +11,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+- Opt the web build, lint, tests, type check and app-builder gate into Vercel CI. See [setup background](https://github.com/groupthinking/EventRelay/pull/2555). To verify, run `npm ci` then `npx turbo run build lint test type-check assemble:app-builder --filter=tag:ci --cache=local:` and compare the five tasks with the Vercel run for the pushed SHA. Keep service checks and persistent servers outside this selection.
+
 - Enable the video workspace in production while retaining its dedicated preview. If the release needs rollback, revert the rollout commit and verify the previous layout on UVAI.io. [#3035](https://github.com/groupthinking/EventRelay/issues/3035).
 
 - Bring the [video redesign](https://github.com/groupthinking/EventRelay/pull/3009) into an isolated preview with searchable Discover, Focus and Split layouts, and repeatable [local source checks](docs/video-workspace-preview.md). Keep production on its current layout. [PR #3030](https://github.com/groupthinking/EventRelay/pull/3030) also limits browser checks to compiled files and decodes captions once.
