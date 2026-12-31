@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import FaqJsonLd from '@/components/marketing/FaqJsonLd';
+import Footer from '@/components/Footer';
 import BuyerPage, { metadata as buyerMetadata } from '../youtube-to-agent-tasks/page';
 import ComparePage, { metadata as compareMetadata } from '../compare/youextractor/page';
+import McpPage, { metadata as mcpMetadata } from '../mcp-youtube-video-pack/page';
 import { SITEMAP_ROUTES } from '../sitemap';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
@@ -14,6 +16,7 @@ describe('content pages', () => {
   it.each([
     ['/youtube-to-agent-tasks', buyerMetadata],
     ['/compare/youextractor', compareMetadata],
+    ['/mcp-youtube-video-pack', mcpMetadata],
   ])('%s has a canonical, description and is indexable', (route, meta) => {
     expect(meta.alternates?.canonical).toBe(route);
     expect(String(meta.description).length).toBeGreaterThan(50);
@@ -24,6 +27,7 @@ describe('content pages', () => {
   it.each([
     ['/youtube-to-agent-tasks', buyerMetadata],
     ['/compare/youextractor', compareMetadata],
+    ['/mcp-youtube-video-pack', mcpMetadata],
   ])('%s has route-specific social metadata', (route, meta) => {
     expect(meta.openGraph).toMatchObject({
       type: 'website',
@@ -89,5 +93,25 @@ describe('content pages', () => {
     expect(text).toContain('Gemini 3.8 Flash');
     expect(text).not.toContain('Vercel AI Gateway');
     expect(text).toContain('when available');
+  });
+
+  it('documents the live Video Pack MCP endpoint, tools, auth, and admission gate', () => {
+    const text = renderToStaticMarkup(createElement(McpPage));
+    expect(text).toContain('https://uvai.io/api/mcp');
+    expect(text).toContain('video_pack_create');
+    expect(text).toContain('video_pack_read');
+    expect(text).toContain('Streamable HTTP');
+    expect(text).toContain('EVENTRELAY_API_KEY');
+    expect(text).toContain('x-api-key');
+    expect(text).toContain('Authorization: Bearer');
+    expect(text).toMatch(/same admission gate as POST \/api\/video\/pack/i);
+    expect(text).toContain('video_url');
+    expect(text).toMatch(/Public YouTube videos only/i);
+    expect(text).toMatch(/Checks are proposed and stay unrun until they are run/i);
+  });
+
+  it('links the MCP YouTube Video Pack page from the compact footer', () => {
+    const html = renderToStaticMarkup(createElement(Footer));
+    expect(html).toContain('href="/mcp-youtube-video-pack"');
   });
 });

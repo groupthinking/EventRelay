@@ -2,7 +2,7 @@
 
 > UVAI (Universal Video Action Intelligence) turns a public YouTube URL into a hashed Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks. You review the pack in the Studio workbench and export the tasks as JSON; on the Workflow Pro plan you can also confirm dispatch of tasks to backend agents. UVAI is open source (MIT); the code lives at https://github.com/groupthinking/EventRelay.
 
-This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-variation tool listed at uvai.app, and it is unrelated to uvai.dev (an AI API gateway).
+UVAI at uvai.io is a developer tool that turns a public YouTube URL into a hashed Video Pack: transcript, chapters, keyframes, and source-linked tasks with proposed checks. It is not an image generator, and it is not an undress or deepfake tool. It is unrelated to UltraViolet AI (uvai.com, AI agents for banks), to the "UVAI" video-variation tool at uvai.app, and to uvai.dev (an AI API gateway).
 
 ## Product
 
@@ -10,6 +10,7 @@ This site (uvai.io) is the only UVAI described here. It is not the "UVAI" video-
 - [Studio](https://uvai.io/studio): inspect the transcript, chapters, keyframes, tasks and proposed checks; export tasks
 - [YouTube to agent tasks](https://uvai.io/youtube-to-agent-tasks): how a YouTube tutorial becomes tasks and proposed checks for a coding agent
 - [UVAI vs YouExtractor](https://uvai.io/compare/youextractor): when to use each tool
+- [MCP YouTube Video Pack](https://uvai.io/mcp-youtube-video-pack): Streamable HTTP MCP server that turns a YouTube URL into a Video Pack for coding agents
 - [Pricing](https://uvai.io/pricing): Core plan (no price listed on the page); Workflow Pro is $39/month or $390/year; or self-host the MIT source. Stripe Checkout shows the exact amount before payment.
 
 Paste a YouTube URL. The video extractor is Gemini 3.8 Flash through the Vercel AI Gateway (`google/gemini-3.8-flash`). Video Pack persistence is Upstash REST (`KV_REST_API_*` or `UPSTASH_REDIS_REST_*`).
@@ -37,7 +38,9 @@ YouTube is the ingest source. TikTok, Instagram, X, and Facebook URLs are not ac
 
 ## MCP
 
-Streamable HTTP JSON at `https://uvai.io/api/mcp`. When `EVENTRELAY_API_KEY` is set on the deployment, send it as `x-api-key` or `Authorization: Bearer`. The server does not scrape the web and does not generate transcripts.
+- [MCP YouTube Video Pack](https://uvai.io/mcp-youtube-video-pack): how coding agents call the Video Pack MCP server
+
+Streamable HTTP JSON at `https://uvai.io/api/mcp`. Tools: `video_pack_create`, `video_pack_read`. When `EVENTRELAY_API_KEY` is set on the deployment, send it as `x-api-key` or `Authorization: Bearer`. The server does not scrape the web and does not generate transcripts.
 
 ```json
 {

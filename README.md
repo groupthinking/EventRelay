@@ -3,6 +3,8 @@
 [![CI](https://github.com/groupthinking/EventRelay/actions/workflows/ci.yml/badge.svg)](https://github.com/groupthinking/EventRelay/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+UVAI ([uvai.io](https://uvai.io)) turns a public YouTube URL into a hashed Video Pack for developers and coding agents. It is not an image generator, it is not an undress or deepfake tool, and it is unrelated to UltraViolet AI (uvai.com), uvai.app, and uvai.dev.
+
 Paste a YouTube URL → inspect a hashed **Video Pack** → export grounded build rails → attempt to ship with evidence. The product is **UVAI** at [uvai.io](https://uvai.io); **EventRelay** is the internal runtime and repository name, not a second public product. The differentiator is action and shipping, not transcription.
 
 ## Start here
