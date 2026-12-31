@@ -27,8 +27,11 @@ export function patchSource(src) {
     // world-vercel 5.x: instrumentedFetch (http-core.js) passes a bare
     // `dispatcher,` into `fetch(url, {...})`, and utils.js passes
     // `dispatcher: undiciDispatcher` into `fetch(undiciRequest, {...})`.
+    // 5.13.2 no longer awaits that fetch inline, so keep recognizing the
+    // pending `fetch(undiciRequest` call after the dispatcher is stripped.
     /^\s*dispatcher,\s*$/m.test(src) ||
-    /dispatcher:\s*undiciDispatcher\b/.test(src);
+    /dispatcher:\s*undiciDispatcher\b/.test(src) ||
+    src.includes('fetch(undiciRequest');
   if (!hasAffectedCallSite) {
     return { src, result: 'no-fetch-call' };
   }

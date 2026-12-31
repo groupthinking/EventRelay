@@ -13,6 +13,8 @@ versioning aims for [SemVer](https://semver.org/).
 
 - Publish UVAI identity disambiguation on `llms.txt`, the root README, the homepage, and SoftwareApplication JSON-LD, and add the `/mcp-youtube-video-pack` page for the Streamable HTTP Video Pack MCP server. JSON-LD now names uvai.io against UltraViolet AI (uvai.com), uvai.app, and uvai.dev, and the compact footer links the MCP page. Related: #3051.
 
+- Keep the `@workflow/world-vercel` undici dispatcher patch working after 5.13.2 moved `utils.js` from inline `await fetch(` to a pending `fetch(undiciRequest, ...)` call. The patch still strips the npm undici dispatcher from global fetch. Regression: `apps/web/src/lib/__tests__/patch-world-vercel-undici-fetch.test.ts`. Related: #3046.
+
 - Keep dependency-review evidence recording when GitHub reports paired transitive pip drift under an unchanged pinned `requirements.txt`. Direct pinned-package changes and unverifiable requirement forms still fail closed. Regression: `tests/unit/test_dependency_review_unlocked_requirements.py`. Closes #3052.
 
 - Opt the web build, lint, tests, type check and app-builder gate into Vercel CI. See [setup background](https://github.com/groupthinking/EventRelay/pull/2555). To verify, run `npm ci` then `npx turbo run build lint test type-check assemble:app-builder --filter=tag:ci --cache=local:` and compare the five tasks with the Vercel run for the pushed SHA. Keep service checks and persistent servers outside this selection.
