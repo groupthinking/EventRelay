@@ -141,7 +141,7 @@ describe('UVAI identity copy', () => {
 
   it('opens the root README with a concise identity line', () => {
     const top = rootReadme.split('\n').slice(0, 12).join('\n');
-    expect(top).toMatch(/uvai\.io/);
+    expect(top).toContain('uvai.io');
     expect(top).toMatch(/not an image generator/i);
     expect(top).toMatch(/undress or deepfake/i);
     expect(top).toMatch(/UltraViolet AI \(uvai\.com\)/);
