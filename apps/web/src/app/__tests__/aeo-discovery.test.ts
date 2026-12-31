@@ -58,13 +58,22 @@ describe('product JSON-LD', () => {
   it('disambiguates UVAI from image generators and other UVAI products', () => {
     const graph = buildProductJsonLd()['@graph'];
     const software = graph.find((node) => node['@type'] === 'SoftwareApplication') as {
+      description?: string;
       disambiguatingDescription?: string;
     };
+    expect(software.description).toMatch(/public YouTube URL/i);
+    expect(software.description).toMatch(/hashed Video Pack/i);
+    expect(software.description).toMatch(/developers and coding agents/i);
     expect(software.disambiguatingDescription).toBeDefined();
-    expect(software.disambiguatingDescription).toMatch(/YouTube/i);
+    expect(software.disambiguatingDescription).toContain('uvai.io');
+    expect(software.disambiguatingDescription).toMatch(/public YouTube URL/i);
+    expect(software.disambiguatingDescription).toMatch(/hashed Video Pack/i);
+    expect(software.disambiguatingDescription).toMatch(/developers and coding agents/i);
     expect(software.disambiguatingDescription).toMatch(/not an image generator/i);
     expect(software.disambiguatingDescription).toMatch(/undress or deepfake/i);
     expect(software.disambiguatingDescription).toMatch(/UltraViolet AI \(uvai\.com\)/);
+    expect(software.disambiguatingDescription).toContain('uvai.app');
+    expect(software.disambiguatingDescription).toContain('uvai.dev');
   });
 
   it('escapes script-breaking characters without changing JSON values', () => {

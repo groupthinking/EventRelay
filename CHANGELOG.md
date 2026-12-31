@@ -11,7 +11,7 @@ versioning aims for [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
-- Publish UVAI identity disambiguation on `llms.txt`, the root README, the homepage, and SoftwareApplication JSON-LD, and add the `/mcp-youtube-video-pack` page for the Streamable HTTP Video Pack MCP server. Related: #3051.
+- Publish UVAI identity disambiguation on `llms.txt`, the root README, the homepage, and SoftwareApplication JSON-LD, and add the `/mcp-youtube-video-pack` page for the Streamable HTTP Video Pack MCP server. JSON-LD now names uvai.io against UltraViolet AI (uvai.com), uvai.app, and uvai.dev, and the compact footer links the MCP page. Related: #3051.
 
 - Opt the web build, lint, tests, type check and app-builder gate into Vercel CI. See [setup background](https://github.com/groupthinking/EventRelay/pull/2555). To verify, run `npm ci` then `npx turbo run build lint test type-check assemble:app-builder --filter=tag:ci --cache=local:` and compare the five tasks with the Vercel run for the pushed SHA. Keep service checks and persistent servers outside this selection.
 

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import FaqJsonLd from '@/components/marketing/FaqJsonLd';
+import Footer from '@/components/Footer';
 import BuyerPage, { metadata as buyerMetadata } from '../youtube-to-agent-tasks/page';
 import ComparePage, { metadata as compareMetadata } from '../compare/youextractor/page';
 import McpPage, { metadata as mcpMetadata } from '../mcp-youtube-video-pack/page';
@@ -107,5 +108,10 @@ describe('content pages', () => {
     expect(text).toContain('video_url');
     expect(text).toMatch(/Public YouTube videos only/i);
     expect(text).toMatch(/Checks are proposed and stay unrun until they are run/i);
+  });
+
+  it('links the MCP YouTube Video Pack page from the compact footer', () => {
+    const html = renderToStaticMarkup(createElement(Footer));
+    expect(html).toContain('href="/mcp-youtube-video-pack"');
   });
 });
