@@ -182,6 +182,42 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  video-workspace-browser-smoke:
+    name: Video workspace browser smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm exec -- playwright install --with-deps chromium
+      - name: Verify cached Studio on desktop and mobile
+        env:
+          NEXT_PUBLIC_VIDEO_WORKSPACE: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+          OPENAI_API_KEY: ""
+          AI_GATEWAY_API_KEY: ""
+          VERCEL_AI_GATEWAY_API_KEY: ""
+          STRIPE_SECRET_KEY: ""
+        run: |
+          npm --workspace=apps/web run dev -- --hostname 127.0.0.1 --port 3789 > "$RUNNER_TEMP/uvai-workspace.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 5 http://127.0.0.1:3789/ -o /dev/null; then break; fi
+            if ! kill -0 "$server" 2>/dev/null || [ "$i" -eq 30 ]; then
+              cat "$RUNNER_TEMP/uvai-workspace.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          node apps/web/scripts/video-workspace-release-smoke.mjs
+
   test:
     name: test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

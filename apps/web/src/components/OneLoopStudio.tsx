@@ -77,6 +77,7 @@ import {
 import { CANONICAL_STUDIO_PATH } from '@/lib/auth-paths';
 import { videoWorkspace } from '@/lib/video-workspace';
 import VideoStudio from '@/components/studio/VideoStudio';
+import StudioCaptionImport from '@/components/studio/StudioCaptionImport';
 import StudioIdeShell from '@/components/studio/StudioIdeShell';
 import StudioIdeChat from '@/components/studio/StudioIdeChat';
 import StudioIdeOutput, { type OutputSection } from '@/components/studio/StudioIdeOutput';
@@ -1243,6 +1244,7 @@ export default function OneLoopStudio() {
   return (
     <div className={videoWorkspace ? 'vw-studio-page' : 'template-studio flex min-h-screen flex-col text-[var(--uvai-ink)]'}>
       <Nav variant="rail" defaultCollapsed rightSlot={<StudioAuthNavLink />} />
+      {videoWorkspace && process.env.NEXT_PUBLIC_STUDIO_CAPTION_IMPORT === '1' && <StudioCaptionImport />}
 
       <WorkspaceShell
         activityMode={activityMode}
